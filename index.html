@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark" data-game="mk8dx">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MK 交流戦シチュエーション・トレーナー | 8DX / World 状況判断</title>
+  <meta name="description" content="マリオカート8DX（66）＆マリオカートワールド（66・64）の交流戦シチュエーションをランダム生成。順位表・手持ちアイテム・点数差・サンダー状況から最適解を考えるトレーニングサイト。" />
+  <meta property="og:title" content="MK 交流戦シチュエーション・トレーナー" />
+  <meta property="og:description" content="8DX(66) / World(66・64) の交流戦状況をランダム生成して立ち回りを考える思考トレーニングツール" />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- ヘッダー（Gemini風トップモードスイッチャー） -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+            <path d="M5 19L9 8h10l4 11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="9.5" cy="20" r="3" fill="currentColor"/>
+            <circle cx="18.5" cy="20" r="3" fill="currentColor"/>
+            <path d="M12.5 13h3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">MK Situation</span>
+          <span class="brand-sub">交流戦 状況判断トレーナー</span>
+        </div>
+      </div>
+
+      <!-- スライディング・ピル型 ゲームスイッチャー（Gemini Chat / Task風） -->
+      <div class="game-switcher" role="tablist" aria-label="タイトル切替">
+        <div class="game-switcher-thumb" id="gameSwitcherThumb"></div>
+        <button type="button" class="game-tab active" role="tab" aria-selected="true" data-game="mk8dx" id="tabMk8dx">
+          <span class="tab-dot dot-8dx"></span>
+          <span>8DX</span>
+        </button>
+        <button type="button" class="game-tab" role="tab" aria-selected="false" data-game="mkworld" id="tabMkworld">
+          <span class="tab-dot dot-world"></span>
+          <span>World</span>
+        </button>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn" id="btnOpenHistory" title="保存したお題・履歴">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span class="badge-count hidden" id="savedCountBadge">0</span>
+        </button>
+        <button type="button" class="icon-btn" id="btnToggleTheme" title="ライト／ダーク切替">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"/>
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- サブコントロールバー（形式切替・道中トグル・生成ボタン） -->
+    <div class="subbar">
+      <div class="subbar-inner">
+        <div class="mode-controls">
+          <!-- MK8DX用バッジ -->
+          <div class="format-pill-static" id="format8dxBadge">
+            <span class="pill-tag">66</span>
+            <span>6v6（12人）・全96コース</span>
+          </div>
+
+          <!-- MKWorld用サブスイッチャー（66 / 64 ＋ 道中ON/OFF） -->
+          <div class="world-controls hidden" id="worldControls">
+            <div class="seg-control" role="tablist" aria-label="対戦形式切替">
+              <button type="button" class="seg-btn active" data-format="66" id="btnFmt66">
+                <strong>66</strong> <span>6v6・12人</span>
+              </button>
+              <button type="button" class="seg-btn" data-format="64" id="btnFmt64">
+                <strong>64</strong> <span>6v6v6v6・24人</span>
+              </button>
+            </div>
+            <label class="route-toggle" title="エリア間の道中移動ルートをお題に含めるか切り替え">
+              <input type="checkbox" id="chkRouteMode" />
+              <span class="toggle-track"><span class="toggle-knob"></span></span>
+              <span class="route-toggle-label">道中あり</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="gen-actions">
+          <button type="button" class="btn-filter-toggle" id="btnToggleFilters" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+            </svg>
+            <span>条件絞り込み</span>
+            <span class="filter-dot hidden" id="activeFilterDot"></span>
+          </button>
+          <button type="button" class="btn-generate" id="btnGenerate">
+            <svg class="spin-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"/>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+            <span>新しいお題を出す</span>
+            <kbd class="kbd-hint">Space</kbd>
+          </button>
+        </div>
+      </div>
+
+      <!-- 折りたたみ式 条件絞り込みパネル -->
+      <div class="filter-drawer hidden" id="filterDrawer">
+        <div class="filter-drawer-inner">
+          <div class="filter-group">
+            <span class="filter-label">自分の順位帯</span>
+            <div class="chip-row" data-filter="rankFilter">
+              <button type="button" class="chip active" data-val="any">指定なし</button>
+              <button type="button" class="chip" data-val="top">上位（前張り）</button>
+              <button type="button" class="chip" data-val="mid">中位（混戦）</button>
+              <button type="button" class="chip" data-val="bottom">下位（打開）</button>
+            </div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label">試合フェーズ</span>
+            <div class="chip-row" data-filter="matchFilter">
+              <button type="button" class="chip active" data-val="any">指定なし</button>
+              <button type="button" class="chip" data-val="early">序盤 (1-4R)</button>
+              <button type="button" class="chip" data-val="mid">中盤 (5-9R)</button>
+              <button type="button" class="chip" data-val="clutch">終盤・接戦 (10-12R)</button>
+            </div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label">場の緊張要素</span>
+            <div class="chip-row" data-filter="fieldFilter">
+              <button type="button" class="chip active" data-val="any">指定なし</button>
+              <button type="button" class="chip" data-val="thunder">⚡ サンダー警戒</button>
+              <button type="button" class="chip" data-val="spiny">🔵 トゲゾー絡み</button>
+            </div>
+          </div>
+          <button type="button" class="btn-reset-filters" id="btnResetFilters">条件をリセット</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 共有URL読み込み時の通知バナー -->
+  <div class="shared-banner hidden" id="sharedBanner">
+    <div class="shared-banner-inner">
+      <span>🔗 共有されたシチュエーションを表示中</span>
+      <button type="button" class="btn-text-sm" id="btnClearShared">新しいランダムお題へ</button>
+    </div>
+  </div>
+
+  <!-- メインコンテンツ -->
+  <main class="container" id="scenarioRoot">
+    <div class="dashboard-grid">
+      <!-- 左メインカラム：状況カード群 -->
+      <div class="main-col">
+        <!-- 1. コース＆進行状況カード -->
+        <section class="card course-card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <span class="section-eyebrow">COURSE &amp; PROGRESS</span>
+              <div class="course-badges" id="courseBadges"></div>
+            </div>
+            <button type="button" class="lock-btn" data-lock="course" title="コースを固定して他を再生成">
+              <span class="lock-icon">🔓</span>
+              <span class="lock-text">固定</span>
+            </button>
+          </div>
+
+          <h1 class="course-name" id="courseName">読み込み中...</h1>
+          <p class="course-sub" id="courseSub"></p>
+
+          <div class="progress-block">
+            <div class="progress-meta">
+              <span class="progress-lap" id="progressLap"></span>
+              <span class="progress-spot" id="progressSpot"></span>
+            </div>
+            <div class="progress-bar-track">
+              <div class="progress-bar-fill" id="progressBarFill"></div>
+            </div>
+          </div>
+
+          <div class="distance-strip">
+            <div class="distance-pill">
+              <span class="d-label">1位との差</span>
+              <span class="d-val" id="gapToFirst"></span>
+            </div>
+            <div class="distance-pill">
+              <span class="d-label">前後の間隔</span>
+              <span class="d-val" id="packState"></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 試合スコア＆残りレース数カード -->
+        <section class="card match-card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <span class="section-eyebrow">MATCH SCORE</span>
+              <span class="match-situation-tag" id="matchSituationTag"></span>
+            </div>
+            <div class="card-head-right">
+              <span class="race-counter" id="raceCounter">第 1 / 12 レース</span>
+              <button type="button" class="lock-btn" data-lock="match" title="試合状況・点差を固定">
+                <span class="lock-icon">🔓</span>
+                <span class="lock-text">固定</span>
+              </button>
+            </div>
+          </div>
+          <div id="matchScoreBody"></div>
+        </section>
+
+        <!-- 3. 自分の手持ちアイテム＆コイン -->
+        <section class="card player-card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <span class="section-eyebrow">YOUR LOADOUT</span>
+              <span class="my-rank-pill" id="myRankSummary">現在 1位</span>
+            </div>
+            <div class="coin-display" id="coinDisplay">
+              <span class="coin-icon" aria-hidden="true">🪙</span>
+              <span class="coin-num" id="coinText">0 / 10</span>
+              <div class="coin-bar-track"><div class="coin-bar-fill" id="coinBarFill"></div></div>
+            </div>
+          </div>
+
+          <div class="item-slots-grid">
+            <div class="item-slot primary-slot">
+              <div class="slot-header">
+                <span class="slot-label">表アイテム（メイン）</span>
+                <span class="auto-trail-badge hidden" id="autoTrailBadge">自動後ろ装備</span>
+              </div>
+              <div class="slot-body">
+                <div class="item-icon-box" id="frontItemIcon"></div>
+                <div class="item-info">
+                  <div class="item-name" id="frontItemName"></div>
+                  <div class="item-tag" id="frontItemTag"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="item-slot secondary-slot">
+              <div class="slot-header">
+                <span class="slot-label">裏アイテム（サブ）</span>
+              </div>
+              <div class="slot-body">
+                <div class="item-icon-box" id="backItemIcon"></div>
+                <div class="item-info">
+                  <div class="item-name" id="backItemName"></div>
+                  <div class="item-tag" id="backItemTag"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. 場の状況＆VCコール -->
+        <section class="card field-card">
+          <div class="card-head">
+            <span class="section-eyebrow">FIELD INTEL &amp; VC CALLS</span>
+          </div>
+
+          <div class="field-status-grid">
+            <div class="status-box" id="thunderBox">
+              <div class="status-box-top">
+                <span class="status-title">⚡ サンダー状況</span>
+                <span class="status-badge" id="thunderBadge"></span>
+              </div>
+              <p class="status-detail" id="thunderDetail"></p>
+              <div class="mini-meter"><div class="mini-meter-fill" id="thunderMeter"></div></div>
+            </div>
+
+            <div class="status-box" id="spinyBox">
+              <div class="status-box-top">
+                <span class="status-title">🔵 トゲゾー状況</span>
+                <span class="status-badge" id="spinyBadge"></span>
+              </div>
+              <p class="status-detail" id="spinyDetail"></p>
+            </div>
+          </div>
+
+          <div class="vc-calls-wrap">
+            <div class="vc-calls-title">🎙️ VCコール・敵アイテム予測</div>
+            <ul class="vc-calls-list" id="vcCallsList"></ul>
+          </div>
+        </section>
+      </div>
+
+      <!-- 右サイドカラム：ライブ順位表 -->
+      <aside class="side-col">
+        <section class="card standings-card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <span class="section-eyebrow">LIVE STANDINGS</span>
+              <span class="standings-sub" id="standingsSub">6v6 隊列</span>
+            </div>
+            <button type="button" class="lock-btn" data-lock="standings" title="順位表の配置を固定">
+              <span class="lock-icon">🔓</span>
+              <span class="lock-text">固定</span>
+            </button>
+          </div>
+
+          <div class="standings-legend" id="standingsLegend"></div>
+          <div class="standings-list" id="standingsList"></div>
+          <div class="standings-footnote">
+            <span>※ 点線区切り＝前後の隊列ギャップ（空き）あり</span>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <!-- 思考メモ＆共有パネル -->
+    <section class="card think-card">
+      <div class="card-head">
+        <div class="card-title-wrap">
+          <span class="section-eyebrow">YOUR DECISION &amp; SHARE</span>
+          <h2 class="think-title">この状況、自分ならどう動く？</h2>
+        </div>
+        <span class="think-hint">方針タグを選ぶ＋メモを書いて保存・共有できます</span>
+      </div>
+
+      <div class="strategy-tags" id="strategyTags">
+        <button type="button" class="strat-tag" data-tag="前張り継続">前張り継続</button>
+        <button type="button" class="strat-tag" data-tag="打開へ切替">打開へ切替</button>
+        <button type="button" class="strat-tag" data-tag="サンダー回避優先">サンダー回避優先</button>
+        <button type="button" class="strat-tag" data-tag="防御温存">防御温存</button>
+        <button type="button" class="strat-tag" data-tag="敵を攻撃・妨害">敵を攻撃・妨害</button>
+        <button type="button" class="strat-tag" data-tag="味方へ譲る・援護">味方へ譲る・援護</button>
+        <button type="button" class="strat-tag" data-tag="コイン回収優先">コイン回収優先</button>
+        <button type="button" class="strat-tag" data-tag="SC・無敵温存">SC・無敵温存</button>
+        <button type="button" class="strat-tag" data-tag="トゲ回避・受け">トゲ回避・受け</button>
+        <button type="button" class="strat-tag" data-tag="VCで連携コール">VCで連携コール</button>
+      </div>
+
+      <textarea
+        id="memoInput"
+        class="memo-textarea"
+        rows="3"
+        placeholder="例：今は敵が下位でサンダーを抱えている可能性が高いので、裏スターを温存しつつ次のダブルで保険を引く。味方上位にはサンダー警戒コールを入れておく。"
+      ></textarea>
+
+      <div class="share-toolbar">
+        <div class="share-left">
+          <button type="button" class="btn-action btn-save" id="btnSaveMemo">
+            <span>💾</span><span>メモを保存</span>
+          </button>
+        </div>
+        <div class="share-right">
+          <button type="button" class="btn-action" id="btnCopyUrl">
+            <span>🔗</span><span>お題URLコピー</span>
+          </button>
+          <button type="button" class="btn-action" id="btnCopyText">
+            <span>📋</span><span>テキストコピー</span>
+          </button>
+          <button type="button" class="btn-action" id="btnDownloadImage">
+            <span>🖼️</span><span>カード画像保存</span>
+          </button>
+          <button type="button" class="btn-action btn-x" id="btnPostX">
+            <span>𝕏</span><span>ポスト</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>MK Situation Trainer — ファンメイドの非公式トレーニングツールです。ショートカット: <kbd>Space</kbd> / <kbd>R</kbd> で再生成</p>
+  </footer>
+
+  <!-- 履歴・保存済みドロワー -->
+  <div class="drawer-backdrop hidden" id="historyBackdrop"></div>
+  <aside class="history-drawer hidden" id="historyDrawer" aria-label="保存したお題・履歴">
+    <div class="drawer-head">
+      <h3>保存したお題・履歴</h3>
+      <button type="button" class="icon-btn" id="btnCloseHistory" aria-label="閉じる">✕</button>
+    </div>
+    <div class="drawer-tabs">
+      <button type="button" class="drawer-tab active" data-htab="saved">💾 保存済み (<span id="savedTabCount">0</span>)</button>
+      <button type="button" class="drawer-tab" data-htab="recent">🕒 最近の履歴</button>
+    </div>
+    <div class="drawer-body" id="historyList"></div>
+  </aside>
+
+  <!-- トースト通知 -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- ビルド不要・file:// でも GitHub Pages でもそのまま動くスクリプト読込 -->
+  <script src="js/data-mk8dx.js"></script>
+  <script src="js/data-mkworld.js"></script>
+  <script src="js/item-icons.js"></script>
+  <script src="js/generator.js"></script>
+  <script src="js/share.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
