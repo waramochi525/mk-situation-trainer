@@ -657,7 +657,17 @@ html[data-theme="light"] .diff-minus { color: #b91c1c; }
   gap: 2px;
 }
 .score-64-cell.is-self { border-color: var(--team-blue); background: var(--team-blue-bg); }
-.score-64-top { display: flex; align-items: center; justify-content: space-between; font-size: 0.72rem; font-weight: 700; }
+.score-64-cell.is-rival { border-color: rgba(245, 158, 11, 0.55); box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.25); }
+.rival-pill {
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.22);
+  color: #fbbf24;
+}
+html[data-theme="light"] .rival-pill { color: #b45309; }
+.score-64-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 0.72rem; font-weight: 700; }
 .score-64-rank { font-size: 0.66rem; padding: 1px 5px; border-radius: 4px; background: var(--surface); color: var(--text-secondary); }
 .score-64-pts { font-size: 1.15rem; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .score-64-live { font-size: 0.68rem; color: var(--text-secondary); font-weight: 600; }

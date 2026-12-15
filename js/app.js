@@ -324,13 +324,14 @@
       const projDiff = diff + raceDiff;
       const projLabel = projDiff > 0 ? `+${projDiff}` : projDiff === 0 ? '±0' : `${projDiff}`;
       const toWin = Math.max(0, fmt.winLine - a.prevScore);
+      const raceWinTag = a.liveRaceScore >= 42 ? '42+勝ち' : a.liveRaceScore === 41 ? '平均41' : '41未満';
 
       el.matchScoreBody.innerHTML = `
         <div class="score-66-grid">
           <div class="score-team-box">
             <span class="score-team-name"><span class="team-dot dot-blue"></span>${a.name}</span>
             <span class="score-main-num">${a.prevScore}<small style="font-size:0.7rem;color:var(--text-muted);margin-left:2px">pt</small></span>
-            <span class="score-live-add">今R暫定 +${a.liveRaceScore}</span>
+            <span class="score-live-add">今R +${a.liveRaceScore}（${raceWinTag}）</span>
           </div>
           <div class="score-diff-center">
             <span class="diff-badge ${diffClass}">${diffLabel}</span>
@@ -340,26 +341,31 @@
           <div class="score-team-box right">
             <span class="score-team-name">${b.name}<span class="team-dot dot-red"></span></span>
             <span class="score-main-num">${b.prevScore}<small style="font-size:0.7rem;color:var(--text-muted);margin-left:2px">pt</small></span>
-            <span class="score-live-add">今R暫定 +${b.liveRaceScore}</span>
+            <span class="score-live-add">今R +${b.liveRaceScore}</span>
           </div>
         </div>`;
     } else {
-      const sorted = scenario.match.teams.slice().sort((x, y) => y.prevScore - x.prevScore);
+      const sorted = scenario.match.teams.slice().sort((x, y) => (y.prevScore - x.prevScore) || (y.liveRaceScore - x.liveRaceScore));
       const rankMap = {};
       sorted.forEach((t, idx) => { rankMap[t.id] = idx + 1; });
+      const rivalId = scenario.match.priorityRivalId;
 
       el.matchScoreBody.innerHTML = `
         <div class="score-64-grid">
-          ${scenario.match.teams.map(t => `
-            <div class="score-64-cell ${t.id === 'self' ? 'is-self' : ''}">
+          ${scenario.match.teams.map(t => {
+            const isRival = t.id === rivalId;
+            const vsAvg = t.liveRaceScore - 36;
+            const vsAvgStr = vsAvg > 0 ? `+${vsAvg}` : `${vsAvg}`;
+            return `
+            <div class="score-64-cell ${t.id === 'self' ? 'is-self' : ''} ${isRival ? 'is-rival' : ''}">
               <div class="score-64-top">
                 <span class="score-team-name"><span class="team-dot dot-${t.color}"></span>${t.name}</span>
-                <span class="score-64-rank">${rankMap[t.id]}位</span>
+                ${isRival ? `<span class="rival-pill">🎯警戒</span>` : `<span class="score-64-rank">${rankMap[t.id]}位</span>`}
               </div>
-              <div class="score-64-pts">${t.prevScore}<small style="font-size:0.66rem;color:var(--text-muted)">pt</small></div>
-              <div class="score-64-live">今R +${t.liveRaceScore} → ${t.prevScore + t.liveRaceScore}</div>
-            </div>
-          `).join('')}
+              <div class="score-64-pts">${t.prevScore}<small style="font-size:0.66rem;color:var(--text-muted)">pt${isRival ? ` (${rankMap[t.id]}位)` : ''}</small></div>
+              <div class="score-64-live">今R +${t.liveRaceScore} (平均比${vsAvgStr})</div>
+            </div>`;
+          }).join('')}
         </div>`;
     }
 
@@ -403,13 +409,17 @@
     ).join('');
 
     // 5. 情報統合型 ライブ順位表
-    el.standingsSub.textContent = `${fmt.fullLabel} 戦況ボード`;
-    el.standingsLegend.innerHTML = scenario.match.teams.map(t => `
+    el.standingsSub.textContent = fmt.teams === 4
+      ? `6666（24人・144pt / 平均36）`
+      : `6v6（12人・82pt / 平均41）`;
+    el.standingsLegend.innerHTML = scenario.match.teams.map(t => {
+      const rivalMark = (fmt.teams === 4 && t.id === scenario.match.priorityRivalId) ? '🎯' : '';
+      return `
       <span class="legend-item">
         <span class="team-dot dot-${t.color}"></span>
-        ${t.name} (今R ${t.liveRaceScore}pt)
-      </span>
-    `).join('');
+        ${rivalMark}${t.name} (今R ${t.liveRaceScore}pt)
+      </span>`;
+    }).join('');
 
     el.standingsFootnote.innerHTML = isWorld
       ? `<span>点線＝隊列ギャップ / 👁️装備なし＝自動後ろ装備が付かない枠（金キノ・キノコ・無敵・巨大・花系等）</span>`

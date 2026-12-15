@@ -56,11 +56,11 @@ window.MKShare = (function () {
       const rDiff = a.liveRaceScore - b.liveRaceScore;
       scoreLine = `累計 ${a.prevScore}-${b.prevScore} (${diff >= 0 ? '+' : ''}${diff}) / 今R暫定 ${rDiff >= 0 ? '+' : ''}${rDiff}`;
     } else {
-      const sorted = scenario.match.teams.slice().sort((x, y) => y.prevScore - x.prevScore);
+      const sorted = scenario.match.teams.slice().sort((x, y) => (y.prevScore - x.prevScore) || (y.liveRaceScore - x.liveRaceScore));
       const myPos = sorted.findIndex(t => t.id === 'self') + 1;
-      const self = scenario.match.teams[0];
-      const gap = self.prevScore - sorted[0].prevScore;
-      scoreLine = `総合${myPos}位 (${self.prevScore}pt / 首位差${gap === 0 ? '±0' : gap} / 今R+${self.liveRaceScore})`;
+      const rival = scenario.match.teams.find(t => t.id === scenario.match.priorityRivalId);
+      const board = scenario.match.teams.map(t => `${t.id === scenario.match.priorityRivalId ? '🎯' : ''}${t.short}${t.prevScore}(+${t.liveRaceScore})`).join(' / ');
+      scoreLine = `総合${myPos}位 [警戒:${rival ? rival.name : ''}] | ${board}`;
     }
 
     const lines = [
