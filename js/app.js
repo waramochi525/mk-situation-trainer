@@ -87,6 +87,14 @@
     spinyDetail: $('spinyDetail'),
     vcCallsList: $('vcCallsList'),
     btnToggleCheckpoints: $('btnToggleCheckpoints'),
+    decisionPanel: $('decisionPanel'),
+    decisionRoleBand: $('decisionRoleBand'),
+    decisionTheme: $('decisionTheme'),
+    btnRevealAnswer: $('btnRevealAnswer'),
+    decisionChoices: $('decisionChoices'),
+    decisionResult: $('decisionResult'),
+    decisionVerdict: $('decisionVerdict'),
+    decisionSummary: $('decisionSummary'),
     checkpointsList: $('checkpointsList'),
 
     standingsSub: $('standingsSub'),
@@ -207,8 +215,44 @@
   }
 
   function collapseCheckpoints() {
-    el.checkpointsList.classList.add('hidden');
+    el.decisionPanel.classList.add('hidden');
+    el.decisionResult.classList.add('hidden');
     el.btnToggleCheckpoints.setAttribute('aria-expanded', 'false');
+  }
+
+  function revealDecision(selectedIdx) {
+    if (!state.scenario || !state.scenario.decision) return;
+    const d = state.scenario.decision;
+    const buttons = el.decisionChoices.querySelectorAll('.decision-choice-btn');
+
+    buttons.forEach((btn, idx) => {
+      const ch = d.choices[idx];
+      btn.disabled = true;
+      btn.classList.remove('is-correct', 'is-wrong', 'is-dimmed');
+      if (ch.isCorrect) {
+        btn.classList.add('is-correct');
+      } else if (idx === selectedIdx) {
+        btn.classList.add('is-wrong');
+      } else {
+        btn.classList.add('is-dimmed');
+      }
+      const fb = btn.querySelector('.choice-fb');
+      if (fb) fb.classList.remove('hidden');
+    });
+
+    if (selectedIdx === null) {
+      el.decisionVerdict.className = 'decision-verdict info';
+      el.decisionVerdict.textContent = '📖 チーム戦セオリー解説';
+    } else if (d.choices[selectedIdx] && d.choices[selectedIdx].isCorrect) {
+      el.decisionVerdict.className = 'decision-verdict ok';
+      el.decisionVerdict.textContent = '✅ 正解！チーム戦セオリーに沿った最適判断です';
+    } else {
+      el.decisionVerdict.className = 'decision-verdict ng';
+      el.decisionVerdict.textContent = '❌ 不正解（個人戦基準／チーム戦NG行動）— 緑枠のセオリーを確認！';
+    }
+
+    el.decisionSummary.textContent = d.theorySummary;
+    el.decisionResult.classList.remove('hidden');
   }
 
   /** 順位表1行分のインテル表示（味方=表/裏公開, 近辺敵=目視可能表のみ, 遠方敵=非公開） */
@@ -370,7 +414,8 @@
     }
 
     // 3. 自分の手持ち
-    el.myRankSummary.textContent = `現在 ${scenario.myRank}位 / ${fmt.players}人`;
+    const bandLabel = scenario.decision && scenario.decision.roleBand ? `・${scenario.decision.roleBand.label.split(' ')[0]}` : '';
+    el.myRankSummary.textContent = `現在 ${scenario.myRank}位 / ${fmt.players}人${bandLabel}`;
     el.coinText.textContent = `${scenario.player.coins} / ${scenario.player.maxCoins}`;
     el.coinBarFill.style.width = `${Math.round((scenario.player.coins / scenario.player.maxCoins) * 100)}%`;
 
@@ -404,6 +449,22 @@
     }).join('');
 
     collapseCheckpoints();
+    const dec = scenario.decision || (window.MKDecision ? window.MKDecision.buildDecision(scenario) : null);
+    if (dec) {
+      scenario.decision = dec;
+      el.decisionRoleBand.textContent = dec.roleBand.label;
+      el.decisionTheme.textContent = dec.themeTitle;
+      const letters = ['A', 'B', 'C', 'D'];
+      el.decisionChoices.innerHTML = dec.choices.map((ch, idx) => `
+        <button type="button" class="decision-choice-btn" data-choice-idx="${idx}">
+          <span class="choice-letter">${letters[idx] || idx + 1}</span>
+          <span>
+            <span>${escapeHtml(ch.text)}</span>
+            <span class="choice-fb hidden">${escapeHtml(ch.feedback)}</span>
+          </span>
+        </button>
+      `).join('');
+    }
     el.checkpointsList.innerHTML = (scenario.field.checkpoints || []).map(pt =>
       `<li>${escapeHtml(pt)}</li>`
     ).join('');
@@ -618,8 +679,18 @@
     });
 
     el.btnToggleCheckpoints.addEventListener('click', () => {
-      const isHidden = el.checkpointsList.classList.toggle('hidden');
+      const isHidden = el.decisionPanel.classList.toggle('hidden');
       el.btnToggleCheckpoints.setAttribute('aria-expanded', String(!isHidden));
+    });
+
+    el.decisionChoices.addEventListener('click', (e) => {
+      const btn = e.target.closest('.decision-choice-btn');
+      if (!btn || btn.disabled) return;
+      revealDecision(Number(btn.dataset.choiceIdx));
+    });
+
+    el.btnRevealAnswer.addEventListener('click', () => {
+      revealDecision(null);
     });
 
     el.strategyTags.addEventListener('click', (e) => {

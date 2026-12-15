@@ -57,7 +57,8 @@ window.MKValidator = (function () {
   // タイトル固有アイテム（混入検知用）
   const MKW_ONLY_ITEMS = new Set(['coin_shell', 'question_blk', 'mega_shroom', 'ice_flower', 'hammer', 'feather', 'kamek']);
   const MK8DX_ONLY_ITEMS = new Set(['piranha', 'crazy_eight']);
-  const MKW_ONLY_TERMS = ['チャージジャンプ', 'レールスライド', '壁走り', 'ウォールラン', '道中ルート', '道中エリア'];
+  const MKW_ONLY_TERMS = ['チャージジャンプ', 'レールスライド', '壁走り', 'ウォールラン', '道中ルート', '道中エリア', '6666', '20枚'];
+  const MK8DX_ONLY_THEORY_TERMS = ['表コイン', '距離テーブル'];
 
   function resolveModeId(game, format) {
     if (game === 'mk8dx') return 'mk8dx_6v6';
@@ -229,6 +230,54 @@ window.MKValidator = (function () {
         }
       }
     });
+
+    // --- 出力前 必須5項目自己チェック（decision 存在時）---
+    if (sc.decision) {
+      const d = sc.decision;
+      const choices = Array.isArray(d.choices) ? d.choices : [];
+      const correctChoices = choices.filter(c => c.isCorrect);
+      if (choices.length < 3) errors.push(`Decision must have >= 3 choices, got ${choices.length}`);
+      if (correctChoices.length !== 1) errors.push(`Decision must have exactly 1 correct choice, got ${correctChoices.length}`);
+
+      const correctText = correctChoices[0] ? correctChoices[0].text : '';
+      const allDecisionText = [
+        d.themeTitle || '',
+        d.theorySummary || '',
+        ...choices.map(c => `${c.text} ${c.feedback}`)
+      ].join(' ');
+
+      // 自己チェック1: 味方誤爆チェック（正解行動が味方攻撃・味方1位トゲ・無断即撃ちになっていないか）
+      if (correctText.includes('味方へ赤コウラを前投げ') || correctText.includes('味方に共有せず今すぐサンダー')) {
+        errors.push('Self-check 1 FAIL: Correct choice encourages friendly fire');
+      }
+
+      // 自己チェック2: タイトル混在チェック（8DX⇔MKWの固有セオリー混入）
+      if (spec.game === 'mk8dx') {
+        for (const term of MKW_ONLY_TERMS) {
+          if (allDecisionText.includes(term)) {
+            errors.push(`Self-check 2 FAIL: MKW term "${term}" leaked into 8DX decision`);
+          }
+        }
+      } else {
+        for (const term of MK8DX_ONLY_THEORY_TERMS) {
+          if (allDecisionText.includes(term)) {
+            errors.push(`Self-check 2 FAIL: 8DX-only theory "${term}" leaked into MKW decision`);
+          }
+        }
+      }
+
+      // 自己チェック4: チーム戦視点チェック（解説が存在しチーム観点を持つこと）
+      if (!d.theorySummary || d.theorySummary.length < 15) {
+        errors.push('Self-check 4 FAIL: theorySummary too short');
+      }
+
+      // 自己チェック5: 6666認識チェック（敵を「敵チーム」と単一化していないこと）
+      if (modeId === 'mkw_6666') {
+        if (allDecisionText.includes('敵チーム')) {
+          errors.push('Self-check 5 FAIL: "敵チーム" (single enemy team framing) leaked into mkw_6666 decision');
+        }
+      }
+    }
 
     return { valid: errors.length === 0, errors };
   }

@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=4" />
+  <link rel="stylesheet" href="css/styles.css?v=5" />
 </head>
 <body>
   <!-- トップヘッダー（Gemini風 タイトル切替スイッチャー） -->
@@ -279,13 +279,28 @@
             <ul class="vc-calls-list" id="vcCallsList"></ul>
           </div>
 
-          <!-- 開閉式：この局面の論点チェック（ネタバレ防止） -->
+          <!-- 開閉式：チーム戦セオリー判断チェック＆解説（ネタバレ防止） -->
           <div class="checkpoints-wrap">
             <button type="button" class="checkpoints-toggle" id="btnToggleCheckpoints" aria-expanded="false">
-              <span>💡 思考の論点チェックを開く（自力で考えた後に確認）</span>
+              <span>🎯 チーム戦セオリー判断チェック ＆ 解説を開く（自力で考えた後に確認）</span>
               <span class="chevron" id="checkpointsChevron">▾</span>
             </button>
-            <ul class="checkpoints-list hidden" id="checkpointsList"></ul>
+            <div class="decision-panel hidden" id="decisionPanel">
+              <div class="decision-head">
+                <div class="decision-meta">
+                  <span class="role-band-pill" id="decisionRoleBand"></span>
+                  <span class="decision-theme" id="decisionTheme"></span>
+                </div>
+                <button type="button" class="btn-reveal-answer" id="btnRevealAnswer">解説だけ見る</button>
+              </div>
+              <div class="decision-choices" id="decisionChoices"></div>
+              <div class="decision-result hidden" id="decisionResult">
+                <div class="decision-verdict" id="decisionVerdict"></div>
+                <p class="decision-summary" id="decisionSummary"></p>
+                <div class="decision-subhead">📌 この局面の確認ポイント</div>
+                <ul class="checkpoints-list" id="checkpointsList"></ul>
+              </div>
+            </div>
           </div>
         </section>
       </div>
@@ -394,12 +409,13 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/data-mk8dx.js?v=4"></script>
-  <script src="js/data-mkworld.js?v=4"></script>
-  <script src="js/item-icons.js?v=4"></script>
-  <script src="js/validator.js?v=4"></script>
-  <script src="js/generator.js?v=4"></script>
-  <script src="js/share.js?v=4"></script>
-  <script src="js/app.js?v=4"></script>
+  <script src="js/data-mk8dx.js?v=5"></script>
+  <script src="js/data-mkworld.js?v=5"></script>
+  <script src="js/item-icons.js?v=5"></script>
+  <script src="js/decision.js?v=5"></script>
+  <script src="js/validator.js?v=5"></script>
+  <script src="js/generator.js?v=5"></script>
+  <script src="js/share.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>

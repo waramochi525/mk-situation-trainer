@@ -811,19 +811,159 @@ html[data-theme="light"] .vc-pill.sight { color: #b45309; }
 
 .checkpoints-list {
   list-style: none;
-  padding: 2px 12px 11px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.checkpoints-list li {
+  font-size: 0.75rem;
+  line-height: 1.46;
+  color: var(--text-secondary);
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+/* チーム戦セオリー判断チェック＆解説パネル */
+.decision-panel {
+  padding: 4px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.decision-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.decision-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.role-band-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fff;
+}
+.decision-theme {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text);
+}
+.btn-reveal-answer {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-decoration: underline;
+}
+.btn-reveal-answer:hover { color: var(--accent-2); }
+
+.decision-choices {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.checkpoints-list li {
-  font-size: 0.77rem;
-  line-height: 1.48;
-  color: var(--text);
-  padding: 6px 9px;
-  border-radius: 8px;
+.decision-choice-btn {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 9px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text);
+  transition: all 0.15s ease;
+}
+.decision-choice-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+.decision-choice-btn:disabled { cursor: default; }
+.choice-letter {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.decision-choice-btn.is-correct {
+  border-color: rgba(34, 197, 94, 0.75);
+  background: rgba(34, 197, 94, 0.13);
+}
+.decision-choice-btn.is-correct .choice-letter {
+  background: #22c55e;
+  color: #052e16;
+}
+.decision-choice-btn.is-wrong {
+  border-color: rgba(239, 68, 68, 0.75);
+  background: rgba(239, 68, 68, 0.12);
+}
+.decision-choice-btn.is-wrong .choice-letter {
+  background: #ef4444;
+  color: #fff;
+}
+.decision-choice-btn.is-dimmed { opacity: 0.6; }
+
+.choice-fb {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.decision-choice-btn.is-correct .choice-fb { color: #4ade80; }
+.decision-choice-btn.is-wrong .choice-fb { color: #fca5a5; }
+html[data-theme="light"] .decision-choice-btn.is-correct .choice-fb { color: #15803d; }
+html[data-theme="light"] .decision-choice-btn.is-wrong .choice-fb { color: #b91c1c; }
+
+.decision-result {
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.decision-verdict {
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+.decision-verdict.ok { color: #4ade80; }
+.decision-verdict.ng { color: #f87171; }
+.decision-verdict.info { color: var(--accent-2); }
+html[data-theme="light"] .decision-verdict.ok { color: #15803d; }
+html[data-theme="light"] .decision-verdict.ng { color: #b91c1c; }
+
+.decision-summary {
+  font-size: 0.77rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+.decision-subhead {
+  font-size: 0.71rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  margin-top: 2px;
 }
 
 /* ==========================================================================

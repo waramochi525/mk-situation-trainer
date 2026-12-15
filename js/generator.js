@@ -538,8 +538,14 @@ window.MKGenerator = (function () {
       myForcedBack = pick(isWorld ? ['star', 'bullet_bill', 'boo', 'mega_shroom'] : ['star', 'bullet_bill', 'boo']);
     } else if (archetype === 'ally_thunder' && progress.raceSec >= 30) {
       if (myRank >= n - 2) {
-        myForcedFront = 'lightning';
-        myForcedBack = pick(['golden_shroom', 'triple_shroom']);
+        // テレサケア: 最重要札（サンダー）は基本裏（2枠目）に隠す（25%で表持ちの緊張局面も許容）
+        if (Math.random() < 0.75) {
+          myForcedFront = pick(['golden_shroom', 'triple_shroom']);
+          myForcedBack = 'lightning';
+        } else {
+          myForcedFront = 'lightning';
+          myForcedBack = pick(['golden_shroom', 'triple_shroom']);
+        }
         thunderHolderRank = myRank;
       } else {
         const lowestAlly = rows.slice().reverse().find(r => r.teamId === 'self' && !r.isMe && r.rank >= 4);
@@ -564,11 +570,11 @@ window.MKGenerator = (function () {
       myForcedBack = pick(['star', 'bullet_bill', 'golden_shroom', 'triple_shroom', 'mega_shroom']);
     }
 
-    // 最下位サンダー回し整合（サンダー可能時間帯に最下位で無敵抱え込み防止）
+    // 最下位サンダー回し整合（サンダー可能時間帯に最下位で無敵抱え込み防止・引いたら基本裏隠し）
     if (canHuntThunder && isLastZone(myRank, n) && thunderHolderRank !== myRank) {
       if (Math.random() < 0.35) {
-        myForcedFront = 'lightning';
-        myForcedBack = pick(['golden_shroom', 'triple_shroom']);
+        myForcedFront = pick(['golden_shroom', 'triple_shroom']);
+        myForcedBack = 'lightning';
         thunderHolderRank = myRank;
       } else {
         myForcedFront = pick(['golden_shroom', 'triple_shroom']);
@@ -613,8 +619,9 @@ window.MKGenerator = (function () {
       if (row.teamId === 'self') {
         let fFront = null, fBack = null;
         if (thunderHolderRank === row.rank && progress.raceSec >= 30 && row.rank >= 4) {
-          fFront = 'lightning';
-          fBack = pick(['golden_shroom', 'triple_shroom']);
+          // テレサケアで味方のサンダーも基本裏（2枠目）に隠す
+          fFront = pick(['golden_shroom', 'triple_shroom']);
+          fBack = 'lightning';
         } else if (canHuntThunder && inLastZone && !thunderHolderRank) {
           fFront = pick(['golden_shroom', 'triple_shroom']);
           fBack = fFront === 'golden_shroom' ? 'triple_shroom' : 'golden_shroom';
@@ -755,9 +762,17 @@ window.MKGenerator = (function () {
 
     let priorityRivalId = null;
     if (formatInfo.teams === 4) {
-      // 自チームが1位なら総合2位チーム、それ以外なら総合1位チーム（最上位の敵チーム）を最優先警戒対象に
-      const rival = sorted.find(t => t.id !== 'self');
-      priorityRivalId = rival ? rival.id : 't2';
+      // 6666: 敵3チームの中から「総合点数が最も近いライバルチーム」（同差なら上位優先、1R目は今R暫定トップ）を最優先警戒対象に選定
+      const selfPrev = teams[0].prevScore;
+      const enemyTeams = teams.filter(t => t.id !== 'self');
+      enemyTeams.sort((a, b) => {
+        if (completedRaces === 0) return b.liveRaceScore - a.liveRaceScore;
+        const da = Math.abs(a.prevScore - selfPrev);
+        const db = Math.abs(b.prevScore - selfPrev);
+        if (da !== db) return da - db;
+        return b.prevScore - a.prevScore;
+      });
+      priorityRivalId = enemyTeams[0] ? enemyTeams[0].id : 't2';
     } else {
       priorityRivalId = 't2';
     }
@@ -1153,7 +1168,7 @@ window.MKGenerator = (function () {
       archetype, thunderHolderRank, seenEnemyThreats, fieldFilter, thunderWindow, canHuntThunder
     );
 
-    return {
+    const scenario = {
       v: 2,
       modeId,
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1170,6 +1185,12 @@ window.MKGenerator = (function () {
       player,
       field
     };
+
+    if (window.MKDecision) {
+      scenario.decision = window.MKDecision.buildDecision(scenario);
+    }
+
+    return scenario;
   }
 
   /** バリデーション付きメイン生成関数（NG盤面は絶対に返さない） */
@@ -1187,7 +1208,9 @@ window.MKGenerator = (function () {
 
   function encodeScenario(scenario) {
     try {
-      const json = JSON.stringify(scenario);
+      // decision は復元時に決定論的に再構築できるためURL短縮のため除外
+      const { decision, ...slim } = scenario;
+      const json = JSON.stringify(slim);
       const bytes = new TextEncoder().encode(json);
       let bin = '';
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -1210,6 +1233,9 @@ window.MKGenerator = (function () {
       if (obj && obj.v === 2 && obj.game && obj.standings && obj.player) {
         if (!obj.modeId && window.MKValidator) {
           obj.modeId = window.MKValidator.resolveModeId(obj.game, obj.format);
+        }
+        if (!obj.decision && window.MKDecision) {
+          obj.decision = window.MKDecision.buildDecision(obj);
         }
         return obj;
       }
