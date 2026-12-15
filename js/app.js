@@ -1,11 +1,12 @@
 /**
- * MK Situation Trainer — メインUIコントローラー
+ * MK Situation Trainer v2.0 — メインUIコントローラー
+ * 味方VC情報統合順位表 / 近辺敵の目視フィルター / 論点チェックトグル
  */
 (function () {
   const STORAGE_KEYS = {
-    prefs: 'mk_sit_prefs_v1',
-    saved: 'mk_sit_saved_v1',
-    recent: 'mk_sit_recent_v1'
+    prefs: 'mk_sit_prefs_v2',
+    saved: 'mk_sit_saved_v2',
+    recent: 'mk_sit_recent_v2'
   };
 
   const state = {
@@ -25,7 +26,6 @@
     isSharedView: false
   };
 
-  // DOM 参照
   const $ = (id) => document.getElementById(id);
   const el = {
     html: document.documentElement,
@@ -56,6 +56,7 @@
     courseBadges: $('courseBadges'),
     courseName: $('courseName'),
     courseSub: $('courseSub'),
+    spotCodeBadge: $('spotCodeBadge'),
     progressLap: $('progressLap'),
     progressSpot: $('progressSpot'),
     progressBarFill: $('progressBarFill'),
@@ -85,10 +86,13 @@
     spinyBadge: $('spinyBadge'),
     spinyDetail: $('spinyDetail'),
     vcCallsList: $('vcCallsList'),
+    btnToggleCheckpoints: $('btnToggleCheckpoints'),
+    checkpointsList: $('checkpointsList'),
 
     standingsSub: $('standingsSub'),
     standingsLegend: $('standingsLegend'),
     standingsList: $('standingsList'),
+    standingsFootnote: $('standingsFootnote'),
 
     strategyTags: $('strategyTags'),
     memoInput: $('memoInput'),
@@ -108,6 +112,14 @@
     toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2300);
   }
 
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function loadStorage() {
     try {
       const prefs = JSON.parse(localStorage.getItem(STORAGE_KEYS.prefs) || '{}');
@@ -117,9 +129,7 @@
       if (prefs.theme === 'light' || prefs.theme === 'dark') state.theme = prefs.theme;
       state.savedList = JSON.parse(localStorage.getItem(STORAGE_KEYS.saved) || '[]');
       state.recentList = JSON.parse(localStorage.getItem(STORAGE_KEYS.recent) || '[]');
-    } catch (e) {
-      // ignore storage errors
-    }
+    } catch (e) {}
   }
 
   function savePrefs() {
@@ -148,7 +158,6 @@
     el.savedCountBadge.classList.toggle('hidden', count === 0);
   }
 
-  /** UIのモード・テーマ状態を反映 */
   function syncHeaderUI() {
     el.html.setAttribute('data-theme', state.theme);
     el.html.setAttribute('data-game', state.game);
@@ -166,17 +175,16 @@
     el.btnFmt64.classList.toggle('active', state.format === '64');
     el.chkRouteMode.checked = state.routeMode;
 
-    // フィルター有無ドット
     const hasFilter = state.rankFilter !== 'any' || state.matchFilter !== 'any' || state.fieldFilter !== 'any';
     el.activeFilterDot.classList.toggle('hidden', !hasFilter);
 
-    // ロックボタン状態
+    const lockLabels = { course: 'コース', match: '点差', standings: '隊列' };
     document.querySelectorAll('.lock-btn').forEach(btn => {
       const key = btn.dataset.lock;
       const locked = !!state.locks[key];
       btn.classList.toggle('locked', locked);
       btn.querySelector('.lock-icon').textContent = locked ? '🔒' : '🔓';
-      btn.querySelector('.lock-text').textContent = locked ? '固定中' : '固定';
+      btn.querySelector('.lock-text').textContent = locked ? `${lockLabels[key]}固定` : lockLabels[key];
     });
   }
 
@@ -198,11 +206,78 @@
     });
   }
 
+  function collapseCheckpoints() {
+    el.checkpointsList.classList.add('hidden');
+    el.btnToggleCheckpoints.setAttribute('aria-expanded', 'false');
+  }
+
+  /** 順位表1行分のインテル表示（味方=表/裏公開, 近辺敵=目視可能表のみ, 遠方敵=非公開） */
+  function renderRowIntel(row, gd, compact) {
+    if (row.teamId === 'self' && row.allyInfo) {
+      const fMeta = gd.items[row.allyInfo.front];
+      const bMeta = gd.items[row.allyInfo.back];
+      const fSvg = window.MKItemIcons.getSvg(row.allyInfo.front);
+      const bSvg = window.MKItemIcons.getSvg(row.allyInfo.back);
+      const tip = `表: ${fMeta.name} / 裏: ${bMeta.name} / コイン ${row.allyInfo.coins}/${gd.maxCoins}${row.allyInfo.tag ? ' [' + row.allyInfo.tag + ']' : ''}`;
+
+      if (compact) {
+        return `
+          <div class="rank-intel" title="${escapeHtml(tip)}">
+            <span class="mini-item-chip">${fSvg}<span>${escapeHtml(fMeta.short)}</span></span>
+            <span class="mini-item-chip is-back">${bSvg}<span>${escapeHtml(bMeta.short)}</span></span>
+          </div>`;
+      }
+
+      const tagHtml = row.allyInfo.tag
+        ? `<span class="ally-role-tag">${escapeHtml(row.allyInfo.tag)}</span>`
+        : '';
+      const coinHtml = `<span class="ally-coin-mini">🪙${row.allyInfo.coins}</span>`;
+
+      return `
+        <div class="rank-intel" title="${escapeHtml(tip)}">
+          <span class="mini-item-chip">${fSvg}<span>${escapeHtml(fMeta.short)}</span></span>
+          <span class="mini-item-chip is-back">${bSvg}<span>${escapeHtml(bMeta.short)}</span></span>
+          ${tagHtml}
+          ${coinHtml}
+        </div>`;
+    }
+
+    // 敵チーム
+    const sight = row.enemySight || { type: 'hidden' };
+    if (sight.type === 'visible_item' && sight.item) {
+      const meta = gd.items[sight.item];
+      const svg = window.MKItemIcons.getSvg(sight.item);
+      const tip = `視界内の敵：表アイテム「${meta.name}」を目視確認（※裏アイテムは不明）`;
+      return `
+        <div class="rank-intel" title="${escapeHtml(tip)}">
+          <span class="sight-visible-chip">👁️${svg}<span>${escapeHtml(meta.short)}</span></span>
+        </div>`;
+    }
+    if (sight.type === 'no_trail') {
+      const tip = gd.id === 'mkworld'
+        ? '視界内だが後ろに自動装備なし（キノコ・金キノ・スター・キラー・巨大キノコ・花系・コイン等で見えない）'
+        : '視界内だがケツ付け/周回装備なし（キノコ・金キノ・無敵・コイン・クラクション等または未装備）';
+      return `
+        <div class="rank-intel" title="${escapeHtml(tip)}">
+          <span class="sight-notrail-chip">👁️ ${compact ? '装備無' : '視界内（装備なし）'}</span>
+        </div>`;
+    }
+    if (sight.type === 'map_hint' && sight.note) {
+      return `
+        <div class="rank-intel" title="${escapeHtml(sight.note)}">
+          <span class="map-hint-chip">🗺️ ${escapeHtml(compact ? sight.note.replace('マップ: ', '') : sight.note)}</span>
+        </div>`;
+    }
+
+    return `<div class="rank-intel"><span class="fog-hidden">---</span></div>`;
+  }
+
   /** シチュエーション描画 */
   function renderScenario(scenario, animate) {
     state.scenario = scenario;
     const gd = window.MKData[scenario.game] || window.MKData.mk8dx;
     const fmt = gd.formats[scenario.format];
+    const isWorld = scenario.game === 'mkworld';
 
     if (animate) {
       el.scenarioRoot.classList.remove('rerolling');
@@ -212,20 +287,22 @@
 
     // 1. コース＆進行度
     const badges = [];
-    if (scenario.game === 'mkworld') {
+    if (isWorld) {
       badges.push(scenario.course.isRoute
-        ? `<span class="badge badge-route">🛣️ 道中ルート</span>`
-        : `<span class="badge badge-circuit">🔄 周回コース</span>`);
+        ? `<span class="badge badge-style-route">🛣️ 道中ルート</span>`
+        : `<span class="badge badge-circuit">🔄 周回</span>`);
     }
-    badges.push(`<span class="badge badge-style-${scenario.course.style}">${window.MKGenerator.getStyleLabel(scenario.course.style)}</span>`);
-    if (scenario.course.isSection) {
-      badges.push(`<span class="badge badge-circuit">3セクション制</span>`);
-    } else if (scenario.course.laps === 7) {
-      badges.push(`<span class="badge badge-circuit">7周コース</span>`);
+    if (!scenario.course.isRoute) {
+      badges.push(`<span class="badge badge-style-${scenario.course.style}">${window.MKGenerator.getStyleLabel(scenario.course.style)}</span>`);
     }
+    if (scenario.course.isSection) badges.push(`<span class="badge badge-circuit">3セクション</span>`);
+    else if (scenario.course.laps === 7) badges.push(`<span class="badge badge-circuit">7周</span>`);
+
     el.courseBadges.innerHTML = badges.join('');
     el.courseName.textContent = scenario.course.name;
     el.courseSub.textContent = scenario.course.subLabel;
+
+    el.spotCodeBadge.textContent = scenario.progress.code || '';
     el.progressLap.textContent = scenario.progress.lapLabel;
     el.progressSpot.textContent = scenario.progress.detailLabel;
     el.progressBarFill.style.width = `${scenario.progress.percent}%`;
@@ -233,8 +310,8 @@
     el.packState.textContent = scenario.distance.packState;
 
     // 2. 試合スコア
-    el.matchSituationTag.textContent = scenario.match.situationTag;
     el.raceCounter.textContent = `第 ${scenario.match.raceNum} / ${scenario.match.totalRaces} レース（残り${scenario.match.remainingRaces}R）`;
+    el.matchSituationTag.textContent = scenario.match.situationTag;
 
     if (fmt.teams === 2) {
       const a = scenario.match.teams[0];
@@ -242,31 +319,31 @@
       const diff = a.prevScore - b.prevScore;
       const diffClass = diff > 0 ? 'diff-plus' : diff < 0 ? 'diff-minus' : 'diff-even';
       const diffLabel = diff > 0 ? `+${diff}` : diff === 0 ? '±0' : `${diff}`;
-      const projDiff = (a.prevScore + a.liveRaceScore) - (b.prevScore + b.liveRaceScore);
-      const projLabel = projDiff > 0 ? `+${projDiff}` : projDiff === 0 ? '±0' : `${projDiff}`;
       const raceDiff = a.liveRaceScore - b.liveRaceScore;
       const raceDiffLabel = raceDiff > 0 ? `+${raceDiff}` : `${raceDiff}`;
+      const projDiff = diff + raceDiff;
+      const projLabel = projDiff > 0 ? `+${projDiff}` : projDiff === 0 ? '±0' : `${projDiff}`;
+      const toWin = Math.max(0, fmt.winLine - a.prevScore);
 
       el.matchScoreBody.innerHTML = `
         <div class="score-66-grid">
           <div class="score-team-box">
             <span class="score-team-name"><span class="team-dot dot-blue"></span>${a.name}</span>
-            <span class="score-main-num">${a.prevScore} <small style="font-size:0.75rem;font-weight:700;color:var(--text-muted)">pt</small></span>
-            <span class="score-live-add">今R暫定 +${a.liveRaceScore}pt</span>
+            <span class="score-main-num">${a.prevScore}<small style="font-size:0.7rem;color:var(--text-muted);margin-left:2px">pt</small></span>
+            <span class="score-live-add">今R暫定 +${a.liveRaceScore}</span>
           </div>
           <div class="score-diff-center">
             <span class="diff-badge ${diffClass}">${diffLabel}</span>
             <span class="projected-text">今R ${raceDiffLabel} → 想定 ${projLabel}</span>
+            <span class="winline-text">勝利493まで あと${toWin}pt</span>
           </div>
           <div class="score-team-box right">
             <span class="score-team-name">${b.name}<span class="team-dot dot-red"></span></span>
-            <span class="score-main-num">${b.prevScore} <small style="font-size:0.75rem;font-weight:700;color:var(--text-muted)">pt</small></span>
-            <span class="score-live-add">今R暫定 +${b.liveRaceScore}pt</span>
+            <span class="score-main-num">${b.prevScore}<small style="font-size:0.7rem;color:var(--text-muted);margin-left:2px">pt</small></span>
+            <span class="score-live-add">今R暫定 +${b.liveRaceScore}</span>
           </div>
-        </div>
-      `;
+        </div>`;
     } else {
-      // 64（4チーム）
       const sorted = scenario.match.teams.slice().sort((x, y) => y.prevScore - x.prevScore);
       const rankMap = {};
       sorted.forEach((t, idx) => { rankMap[t.id] = idx + 1; });
@@ -279,15 +356,14 @@
                 <span class="score-team-name"><span class="team-dot dot-${t.color}"></span>${t.name}</span>
                 <span class="score-64-rank">${rankMap[t.id]}位</span>
               </div>
-              <div class="score-64-pts">${t.prevScore}<small style="font-size:0.7rem;color:var(--text-muted)">pt</small></div>
+              <div class="score-64-pts">${t.prevScore}<small style="font-size:0.66rem;color:var(--text-muted)">pt</small></div>
               <div class="score-64-live">今R +${t.liveRaceScore} → ${t.prevScore + t.liveRaceScore}</div>
             </div>
           `).join('')}
-        </div>
-      `;
+        </div>`;
     }
 
-    // 3. 自分の状態（アイテム＆コイン）
+    // 3. 自分の手持ち
     el.myRankSummary.textContent = `現在 ${scenario.myRank}位 / ${fmt.players}人`;
     el.coinText.textContent = `${scenario.player.coins} / ${scenario.player.maxCoins}`;
     el.coinBarFill.style.width = `${Math.round((scenario.player.coins / scenario.player.maxCoins) * 100)}%`;
@@ -302,7 +378,7 @@
     el.backItemName.textContent = bItem.name;
     el.backItemTag.textContent = bItem.tag;
 
-    // 4. 場の状況＆VCコール
+    // 4. サンダー・トゲ・VCコール・論点チェック
     el.thunderBox.className = `status-box level-${scenario.field.thunder.level}`;
     el.thunderBadge.textContent = scenario.field.thunder.label;
     el.thunderDetail.textContent = scenario.field.thunder.elapsedText;
@@ -313,21 +389,21 @@
     el.spinyDetail.textContent = scenario.field.spiny.detail;
 
     el.vcCallsList.innerHTML = scenario.field.calls.map(c => {
-      const badgeLabel = c.speaker === 'ally'
-        ? `味方 ${c.rank}位`
-        : c.speaker === 'enemy'
-          ? `敵 ${c.rank}位`
-          : '戦況メモ';
+      const label = c.speaker === 'ally' ? `味方 ${c.rank}位` : c.speaker === 'sight' ? `👁️ 自分視界` : `敵 ${c.rank}位`;
       return `
         <li class="vc-call-item">
-          <span class="vc-pill ${c.speaker}">${badgeLabel}</span>
+          <span class="vc-pill ${c.speaker}">${label}</span>
           <span>${escapeHtml(c.text)}</span>
-        </li>
-      `;
+        </li>`;
     }).join('');
 
-    // 5. ライブ順位表
-    el.standingsSub.textContent = `${fmt.fullLabel} 隊列`;
+    collapseCheckpoints();
+    el.checkpointsList.innerHTML = (scenario.field.checkpoints || []).map(pt =>
+      `<li>${escapeHtml(pt)}</li>`
+    ).join('');
+
+    // 5. 情報統合型 ライブ順位表
+    el.standingsSub.textContent = `${fmt.fullLabel} 戦況ボード`;
     el.standingsLegend.innerHTML = scenario.match.teams.map(t => `
       <span class="legend-item">
         <span class="team-dot dot-${t.color}"></span>
@@ -335,22 +411,29 @@
       </span>
     `).join('');
 
+    el.standingsFootnote.innerHTML = isWorld
+      ? `<span>点線＝隊列ギャップ / 👁️装備なし＝自動後ろ装備が付かない枠（金キノ・キノコ・無敵・巨大・花系等）</span>`
+      : `<span>点線＝隊列ギャップ / 👁️装備なし＝ケツ付け/周回していない枠（キノコ・金キノ・無敵・クラ・未装備等）</span>`;
+
     const teamMap = {};
     scenario.match.teams.forEach(t => { teamMap[t.id] = t; });
 
     const renderRow = (row, compact) => {
       const t = teamMap[row.teamId];
       const gapHtml = row.gapBefore === 'gap' ? `<div class="rank-gap-divider"></div>` : '';
-      const label = row.isMe
-        ? `<span>自分</span><span class="you-badge">YOU</span>`
-        : `<span>${compact ? t.name.replace('チーム', '') : t.name}</span>`;
+      const whoHtml = row.isMe
+        ? `<span class="you-badge">YOU</span>`
+        : `<span>${compact ? t.short : t.name.replace('チーム', '')}</span>`;
+      const enemySightClass = (row.teamId !== 'self' && row.inSight) ? 'enemy-in-sight' : '';
+
       return `${gapHtml}
-        <div class="rank-row team-${row.teamId} ${row.isMe ? 'is-me' : ''}">
+        <div class="rank-row team-${row.teamId} ${row.isMe ? 'is-me' : ''} ${enemySightClass}">
           <span class="rank-num">${row.rank}</span>
-          <span class="rank-label">
+          <span class="rank-who">
             <span class="team-dot dot-${t.color}"></span>
-            ${label}
+            ${whoHtml}
           </span>
+          ${renderRowIntel(row, gd, compact)}
           <span class="rank-pts">+${row.points}</span>
         </div>`;
     };
@@ -361,23 +444,13 @@
       const rightRows = scenario.standings.slice(12, 24).map(r => renderRow(r, true)).join('');
       el.standingsList.innerHTML = `
         <div class="standings-col">${leftRows}</div>
-        <div class="standings-col">${rightRows}</div>
-      `;
+        <div class="standings-col">${rightRows}</div>`;
     } else {
       el.standingsList.className = 'standings-list';
       el.standingsList.innerHTML = scenario.standings.map(r => renderRow(r, false)).join('');
     }
   }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  /** 新規シチュエーション生成 */
   function generateNew(clearMemo = true) {
     state.isSharedView = false;
     el.sharedBanner.classList.add('hidden');
@@ -398,23 +471,15 @@
     if (clearMemo) clearMemoUI();
     renderScenario(sc, true);
 
-    // スピン演出
     el.btnGenerate.classList.remove('spinning');
     void el.btnGenerate.offsetWidth;
     el.btnGenerate.classList.add('spinning');
 
-    // 履歴追加
-    state.recentList.unshift({
-      savedAt: Date.now(),
-      scenario: sc,
-      memo: '',
-      tags: []
-    });
+    state.recentList.unshift({ savedAt: Date.now(), scenario: sc, memo: '', tags: [] });
     if (state.recentList.length > 20) state.recentList.pop();
     persistLists();
   }
 
-  /** 履歴／保存ドロワー描画 */
   function renderHistoryDrawer() {
     const list = state.historyTab === 'saved' ? state.savedList : state.recentList;
     if (!list.length) {
@@ -432,7 +497,7 @@
         ? `<div class="history-memo">${item.tags && item.tags.length ? `[${item.tags.join('・')}] ` : ''}${escapeHtml(item.memo || '')}</div>`
         : '';
       const delBtn = state.historyTab === 'saved'
-        ? `<button type="button" class="history-del-btn" data-del-idx="${idx}" title="削除">削除</button>`
+        ? `<button type="button" class="history-del-btn" data-del-idx="${idx}">削除</button>`
         : '';
 
       return `
@@ -440,15 +505,14 @@
           <div class="history-item-top">
             <span class="history-badge">${gd.shortName} ${sc.format} • ${sc.myRank}位 • 第${sc.match.raceNum}R</span>
             <div style="display:flex;align-items:center;gap:6px;">
-              <span style="font-size:0.7rem;color:var(--text-muted)">${dateStr}</span>
+              <span style="font-size:0.69rem;color:var(--text-muted)">${dateStr}</span>
               ${delBtn}
             </div>
           </div>
           <div class="history-course">${escapeHtml(sc.course.name)}</div>
-          <div class="history-meta">${escapeHtml(sc.progress.lapLabel)} / 表:${fItem.name}・裏:${bItem.name}</div>
+          <div class="history-meta">${escapeHtml(sc.progress.code || sc.progress.lapLabel)} / 表:${fItem.short}・裏:${bItem.short}</div>
           ${memoBlock}
-        </div>
-      `;
+        </div>`;
     }).join('');
   }
 
@@ -463,9 +527,7 @@
     el.historyDrawer.classList.add('hidden');
   }
 
-  /** イベント結線 */
   function bindEvents() {
-    // タイトル切替（8DX <-> World）
     [el.tabMk8dx, el.tabMkworld].forEach(tab => {
       tab.addEventListener('click', () => {
         const nextGame = tab.dataset.game;
@@ -479,7 +541,6 @@
       });
     });
 
-    // World 形式切替 (66 <-> 64)
     [el.btnFmt66, el.btnFmt64].forEach(btn => {
       btn.addEventListener('click', () => {
         const nextFmt = btn.dataset.format;
@@ -492,7 +553,6 @@
       });
     });
 
-    // 道中あり/なし切替
     el.chkRouteMode.addEventListener('change', () => {
       state.routeMode = el.chkRouteMode.checked;
       state.locks.course = false;
@@ -502,16 +562,13 @@
       showToast(state.routeMode ? '道中ルートを「あり」にしました' : '周回コースのみにしました');
     });
 
-    // 生成ボタン
     el.btnGenerate.addEventListener('click', () => generateNew(true));
 
-    // 条件絞り込みトグル
     el.btnToggleFilters.addEventListener('click', () => {
       const isHidden = el.filterDrawer.classList.toggle('hidden');
       el.btnToggleFilters.setAttribute('aria-expanded', String(!isHidden));
     });
 
-    // フィルターチップ
     document.querySelectorAll('.chip-row').forEach(row => {
       const filterKey = row.dataset.filter;
       row.addEventListener('click', (e) => {
@@ -536,7 +593,6 @@
       showToast('絞り込み条件をリセットしました');
     });
 
-    // ロックボタン
     document.querySelectorAll('.lock-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.lock;
@@ -545,62 +601,52 @@
       });
     });
 
-    // テーマ切替
     el.btnToggleTheme.addEventListener('click', () => {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
       savePrefs();
       syncHeaderUI();
     });
 
-    // 方針タグ
+    el.btnToggleCheckpoints.addEventListener('click', () => {
+      const isHidden = el.checkpointsList.classList.toggle('hidden');
+      el.btnToggleCheckpoints.setAttribute('aria-expanded', String(!isHidden));
+    });
+
     el.strategyTags.addEventListener('click', (e) => {
       const btn = e.target.closest('.strat-tag');
       if (!btn) return;
       const tag = btn.dataset.tag;
       const idx = state.selectedTags.indexOf(tag);
-      if (idx >= 0) {
-        state.selectedTags.splice(idx, 1);
-        btn.classList.remove('selected');
-      } else {
-        state.selectedTags.push(tag);
-        btn.classList.add('selected');
-      }
+      if (idx >= 0) { state.selectedTags.splice(idx, 1); btn.classList.remove('selected'); }
+      else { state.selectedTags.push(tag); btn.classList.add('selected'); }
     });
 
-    // メモ保存
     el.btnSaveMemo.addEventListener('click', () => {
       if (!state.scenario) return;
-      const memo = el.memoInput.value.trim();
       const entry = {
         savedAt: Date.now(),
         scenario: state.scenario,
-        memo,
+        memo: el.memoInput.value.trim(),
         tags: state.selectedTags.slice()
       };
-      // 同一IDが既に保存済みなら上書き更新
       const existingIdx = state.savedList.findIndex(x => x.scenario.id === state.scenario.id);
-      if (existingIdx >= 0) {
-        state.savedList[existingIdx] = entry;
-      } else {
-        state.savedList.unshift(entry);
-      }
+      if (existingIdx >= 0) state.savedList[existingIdx] = entry;
+      else state.savedList.unshift(entry);
       persistLists();
       showToast('💾 お題とメモを保存しました！');
     });
 
-    // お題URLコピー
     el.btnCopyUrl.addEventListener('click', async () => {
       if (!state.scenario) return;
       const url = window.MKShare.buildShareUrl(state.scenario);
       try {
         await navigator.clipboard.writeText(url);
-        showToast('🔗 このお題の共有URLをコピーしました！');
+        showToast('🔗 共有URLをコピーしました！');
       } catch (e) {
         prompt('このURLをコピーしてください:', url);
       }
     });
 
-    // テキストコピー
     el.btnCopyText.addEventListener('click', async () => {
       if (!state.scenario) return;
       const txt = window.MKShare.buildShareText(state.scenario, el.memoInput.value, state.selectedTags, true);
@@ -612,7 +658,6 @@
       }
     });
 
-    // 画像ダウンロード
     el.btnDownloadImage.addEventListener('click', async () => {
       if (!state.scenario) return;
       try {
@@ -623,17 +668,12 @@
       }
     });
 
-    // Xポスト
     el.btnPostX.addEventListener('click', () => {
       if (!state.scenario) return;
-      const url = window.MKShare.buildXPostUrl(state.scenario, el.memoInput.value, state.selectedTags);
-      window.open(url, '_blank', 'noopener,noreferrer');
+      window.open(window.MKShare.buildXPostUrl(state.scenario, el.memoInput.value, state.selectedTags), '_blank', 'noopener,noreferrer');
     });
 
-    // 共有バナー解除
     el.btnClearShared.addEventListener('click', () => generateNew(true));
-
-    // 履歴ドロワー
     el.btnOpenHistory.addEventListener('click', openHistoryDrawer);
     el.btnCloseHistory.addEventListener('click', closeHistoryDrawer);
     el.historyBackdrop.addEventListener('click', closeHistoryDrawer);
@@ -650,8 +690,7 @@
       const delBtn = e.target.closest('.history-del-btn');
       if (delBtn) {
         e.stopPropagation();
-        const idx = Number(delBtn.dataset.delIdx);
-        state.savedList.splice(idx, 1);
+        state.savedList.splice(Number(delBtn.dataset.delIdx), 1);
         persistLists();
         renderHistoryDrawer();
         showToast('保存済みから削除しました');
@@ -659,9 +698,8 @@
       }
       const card = e.target.closest('.history-item');
       if (!card) return;
-      const idx = Number(card.dataset.loadIdx);
       const list = state.historyTab === 'saved' ? state.savedList : state.recentList;
-      const entry = list[idx];
+      const entry = list[Number(card.dataset.loadIdx)];
       if (!entry) return;
 
       state.game = entry.scenario.game;
@@ -675,7 +713,6 @@
       showToast('お題を復元しました');
     });
 
-    // キーボードショートカット（Space / R で再生成）
     document.addEventListener('keydown', (e) => {
       const tag = document.activeElement && document.activeElement.tagName;
       if (tag === 'TEXTAREA' || tag === 'INPUT') return;
@@ -689,13 +726,11 @@
     });
   }
 
-  /** 初期化 */
   function init() {
     loadStorage();
     bindEvents();
     updateSavedBadges();
 
-    // URLハッシュから共有お題を復元できるかチェック
     const hash = window.location.hash || '';
     if (hash.startsWith('#s=')) {
       const decoded = window.MKGenerator.decodeScenario(hash.slice(3));
