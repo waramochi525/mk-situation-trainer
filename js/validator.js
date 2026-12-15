@@ -279,6 +279,22 @@ window.MKValidator = (function () {
       }
     }
 
+    // --- 距離表示の物理整合チェック ---
+    if (sc.distance) {
+      if (sc.myRank === 1) {
+        if (String(sc.distance.gapToFirst).includes('-') || String(sc.distance.gapToFirst).includes('遅れ')) {
+          errors.push(`1st place must not show negative/behind gap: ${sc.distance.gapToFirst}`);
+        }
+        if (String(sc.distance.packState).includes('前後')) {
+          errors.push(`1st place must not show 前後 packState: ${sc.distance.packState}`);
+        }
+      } else if (sc.myRank === 2 && sc.standings[1] && sc.standings[1].gapBefore === 'tight') {
+        if (typeof sc.distance.secFromFirst === 'number' && sc.distance.secFromFirst > 0.5) {
+          errors.push(`2nd place tight behind 1st has inconsistent gap: ${sc.distance.secFromFirst}s`);
+        }
+      }
+    }
+
     return { valid: errors.length === 0, errors };
   }
 

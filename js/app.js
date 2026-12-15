@@ -60,7 +60,9 @@
     progressLap: $('progressLap'),
     progressSpot: $('progressSpot'),
     progressBarFill: $('progressBarFill'),
+    gapLabel: $('gapLabel'),
     gapToFirst: $('gapToFirst'),
+    packLabel: $('packLabel'),
     packState: $('packState'),
 
     matchSituationTag: $('matchSituationTag'),
@@ -350,6 +352,8 @@
     el.progressLap.textContent = scenario.progress.lapLabel;
     el.progressSpot.textContent = scenario.progress.detailLabel;
     el.progressBarFill.style.width = `${scenario.progress.percent}%`;
+    el.gapLabel.textContent = scenario.myRank === 1 ? '2位差:' : '1位差:';
+    el.packLabel.textContent = scenario.myRank === 1 ? '後続:' : (scenario.myRank === fmt.players ? '前方:' : '前後:');
     el.gapToFirst.textContent = scenario.distance.gapToFirst;
     el.packState.textContent = scenario.distance.packState;
 

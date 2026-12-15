@@ -814,14 +814,31 @@ window.MKGenerator = (function () {
     };
   }
 
-  /** 距離感生成（6666では敵チーム名を具体的に表示し単一化しない） */
+  /**
+   * 距離感生成（隊列ギャップを1位から物理的に積み上げて計算し矛盾を完全排除）
+   * - 1位: 必ず2位とのプラス差のみ表示（マイナス・前後パック表記は絶対に出さない）
+   * - 2位〜最下位: 前後ギャップと1位との秒差が100%整合
+   */
   function generateDistance(myRank, totalPlayers, standings, progress, match) {
-    const ratio = (myRank - 1) / Math.max(1, totalPlayers - 1);
     const me = standings[myRank - 1];
-    const next = standings[myRank] || null;
-    const tightF = me.gapBefore === 'tight';
-    const tightB = next && next.gapBefore === 'tight';
+    const prev = myRank > 1 ? standings[myRank - 2] : null;
+    const next = myRank < totalPlayers ? standings[myRank] : null;
     const is6666 = match.teams.length === 4;
+    const scale = progress.phaseKey === 'early' ? 0.65 : 1.0;
+
+    // 各順位間の物理秒差を gapBefore から一貫生成
+    const stepSec = (gapType) => {
+      if (gapType === 'tight') return (0.2 + Math.random() * 0.2) * Math.min(1, scale + 0.25); // 0.2〜0.4秒
+      if (gapType === 'gap')   return (1.1 + Math.random() * 0.8) * scale; // 0.7〜1.9秒
+      return (0.45 + Math.random() * 0.4) * scale; // 0.3〜0.85秒
+    };
+
+    const segSecs = standings.map((row, idx) => (idx === 0 ? 0 : stepSec(row.gapBefore)));
+    const frontGapSec = myRank > 1 ? segSecs[myRank - 1] : 0;
+    const backGapSec = next ? segSecs[myRank] : 0;
+
+    const tightF = myRank > 1 && me.gapBefore === 'tight';
+    const tightB = !!next && next.gapBefore === 'tight';
 
     const describeWho = (row) => {
       if (!row) return '';
@@ -835,25 +852,47 @@ window.MKGenerator = (function () {
     let tier = 'close';
     let gapToFirst = '';
     let packState = '';
+    let secFromFirst = 0;
 
     if (myRank === 1) {
       tier = 'front';
-      const lead = tightB ? (0.3 + Math.random() * 0.7).toFixed(1) : (1.2 + Math.random() * 2.2).toFixed(1);
-      gapToFirst = `1位走行中（2位と+${lead}秒）`;
-      packState = tightB ? `2位（${describeWho(next)}）がすぐ背後` : '2位と距離あり（単独逃げ）';
+      const leadSec = Math.max(0.2, backGapSec);
+      const leadStr = leadSec.toFixed(1);
+      secFromFirst = 0;
+      gapToFirst = `2位と +${leadStr}秒リード`;
+      packState = tightB
+        ? `2位（${describeWho(next)}）がすぐ背後（${leadStr}秒差）`
+        : `2位（${describeWho(next)}）と距離あり（単独逃げ）`;
     } else {
-      const sec = Math.max(0.3, ratio * (progress.phaseKey === 'early' ? 2.8 : 5.8) + (Math.random() - 0.35) * 1.4);
-      const secStr = sec.toFixed(1);
-      tier = sec < 1.8 ? 'close' : sec < 3.8 ? 'mid' : 'far';
-      gapToFirst = `1位と -${secStr}秒`;
+      // 1位から自分の順位までの区間秒数を合算（2位かつtightなら確実に0.2〜0.4秒になる）
+      let acc = 0;
+      for (let i = 1; i < myRank; i++) acc += segSecs[i];
+      secFromFirst = Number(Math.max(0.2, acc).toFixed(1));
+      const secStr = secFromFirst.toFixed(1);
 
-      if (tightF && tightB) packState = '前後0.4秒以内の混戦パック';
-      else if (tightF) packState = `直前(${myRank - 1}位・${describeWho(standings[myRank - 2])})と0.3秒差`;
-      else if (tightB) packState = `直後(${myRank + 1}位・${describeWho(next)})がすぐ背後`;
-      else packState = '前後1秒以上の空きあり';
+      if (secFromFirst < 1.8) tier = 'close';
+      else if (secFromFirst < 3.8) tier = 'mid';
+      else tier = 'far';
+
+      gapToFirst = `1位から ${secStr}秒遅れ`;
+
+      if (myRank === totalPlayers) {
+        // 最下位は後方なし
+        packState = tightF
+          ? `直前(${myRank - 1}位・${describeWho(prev)})と${frontGapSec.toFixed(1)}秒差`
+          : `直前(${myRank - 1}位・${describeWho(prev)})と${frontGapSec.toFixed(1)}秒空き`;
+      } else if (tightF && tightB) {
+        packState = '前後0.4秒以内の混戦パック';
+      } else if (tightF) {
+        packState = `直前(${myRank - 1}位・${describeWho(prev)})と${frontGapSec.toFixed(1)}秒差`;
+      } else if (tightB) {
+        packState = `直後(${myRank + 1}位・${describeWho(next)})がすぐ背後（${backGapSec.toFixed(1)}秒差）`;
+      } else {
+        packState = `前後とも距離あり（前${frontGapSec.toFixed(1)}秒 / 後${backGapSec.toFixed(1)}秒）`;
+      }
     }
 
-    return { tier, gapToFirst, packState };
+    return { tier, secFromFirst, gapToFirst, packState };
   }
 
   /** 場の状況（サンダー・トゲゾー・VCコール）＋「論点チェック」生成 */
