@@ -301,7 +301,8 @@ window.MKGenerator = (function () {
     else {
       if (archetype === 'red_care') { minR = 1; maxR = n === 12 ? 3 : 5; }
       else if (archetype === 'spiny_yield') { minR = 1; maxR = 2; }
-      else if (archetype === 'thunder_carry') { minR = n === 12 ? 6 : 11; maxR = n === 12 ? 11 : 21; }
+      // 無敵運搬・回避待ちは最下位(サンダー回し枠)ではなく中下位担当
+      else if (archetype === 'thunder_carry') { minR = n === 12 ? 6 : 11; maxR = n === 12 ? 10 : 20; }
       else if (archetype === 'ally_thunder') { minR = n === 12 ? 2 : 4; maxR = n; }
       else if (archetype === 'bag_or_push') { minR = n === 12 ? 5 : 9; maxR = n === 12 ? 8 : 16; }
       else if (archetype === 'front_support') { minR = n === 12 ? 4 : 7; maxR = n === 12 ? 7 : 14; }
@@ -424,10 +425,26 @@ window.MKGenerator = (function () {
     return inSight;
   }
 
+  /** 最下位サンダー回しゾーン判定（12人戦: 12位 / 24人戦: 23〜24位） */
+  function isLastZone(rank, totalPlayers) {
+    return totalPlayers === 12 ? rank === 12 : rank >= totalPlayers - 1;
+  }
+
+  /** 先にサンダーの基本時間帯を決定（最下位のサンダー回し挙動と完全整合させる） */
+  function decideThunderWindow(progress, archetype, fieldFilter) {
+    if (archetype === 'ally_thunder') return 'danger';
+    if (progress.phaseKey === 'early') return 'early';
+    if (archetype === 'thunder_carry' || fieldFilter === 'thunder') {
+      return pickWeighted([['danger', 75], ['warn', 25]]);
+    }
+    return pickWeighted([['safe', 28], ['warn', 36], ['danger', 36]]);
+  }
+
   /** 味方の役割/状況ラベルをアイテムと順位から自動決定 */
-  function deriveAllyTag(rank, totalPlayers, front, back, coins, maxCoins) {
+  function deriveAllyTag(rank, totalPlayers, front, back, coins, maxCoins, canHuntThunder) {
     if (front === 'lightning' || back === 'lightning') return '⚡サンダー';
     if (front === 'spiny_shell' || back === 'spiny_shell') return '🔵トゲ持';
+    if (canHuntThunder && isLastZone(rank, totalPlayers)) return 'サンダー狙い';
     const hasInv = INVINCIBLE_ITEMS.has(front) || INVINCIBLE_ITEMS.has(back);
     if (hasInv && rank <= Math.ceil(totalPlayers * 0.55)) return '運搬中';
     if (hasInv) return '回避あり';
@@ -444,11 +461,13 @@ window.MKGenerator = (function () {
   }
 
   /** 全員のアイテム・視界情報・自分の状態を整合的に構築 */
-  function populatePlayersAndSight(gameData, formatInfo, rows, myRank, progress, archetype) {
+  function populatePlayersAndSight(gameData, formatInfo, rows, myRank, progress, archetype, thunderWindow) {
     const n = formatInfo.players;
     const maxCoins = gameData.maxCoins;
     const inSightSet = computeInSightSet(rows, myRank);
     const isWorld = gameData.id === 'mkworld';
+    // サンダー出現可能＆引き直す余裕がある時間帯（最下位は無敵保持せずサンダー回しする）
+    const canHuntThunder = (thunderWindow === 'warn' || thunderWindow === 'danger') && progress.phaseKey !== 'final';
 
     // 自分の距離ティア推定
     const myRatio = (myRank - 1) / Math.max(1, n - 1);
@@ -460,12 +479,17 @@ window.MKGenerator = (function () {
     let thunderHolderRank = null; // 味方or自分のサンダー保持者（1レース重複防止）
 
     if (archetype === 'red_care') {
-      myForcedFront = pick(['banana', 'green_shell', 'red_shell']);
-      myForcedBack = pick(isWorld ? ['coin', 'mushroom', 'feather', 'coin_shell', 'banana'] : ['coin', 'mushroom', 'banana', 'super_horn']);
+      myForcedFront = myRank === 1
+        ? pick(['banana', 'green_shell'])
+        : pick(['banana', 'green_shell', 'red_shell']);
+      myForcedBack = myRank === 1
+        ? pick(isWorld ? ['coin', 'feather', 'question_blk', 'banana', 'super_horn'] : ['coin', 'banana', 'green_shell', 'super_horn'])
+        : pick(isWorld ? ['coin', 'mushroom', 'feather', 'coin_shell', 'banana'] : ['coin', 'mushroom', 'banana', 'super_horn']);
     } else if (archetype === 'spiny_yield') {
       if (myRank === 1) {
+        // 1位では通常キノコは出ない（1位テーブル準拠）
         myForcedFront = pick(['banana', 'green_shell', 'coin']);
-        myForcedBack = pick(isWorld ? ['coin', 'mushroom', 'banana', 'feather'] : ['coin', 'mushroom', 'banana', 'green_shell']);
+        myForcedBack = pick(isWorld ? ['coin', 'banana', 'green_shell', 'feather', 'question_blk'] : ['coin', 'banana', 'green_shell']);
       } else {
         myForcedFront = pick(['red_shell', 'mushroom', 'green_shell']);
         myForcedBack = pick(['banana', 'mushroom', 'triple_shroom', 'red_shell']);
@@ -477,7 +501,7 @@ window.MKGenerator = (function () {
       // 自分が下位なら自分がサンダー持ち、自分が中上位なら味方最下位にサンダーを持たせる
       if (myRank >= n - 2) {
         myForcedFront = 'lightning';
-        myForcedBack = pick(isWorld ? ['golden_shroom', 'triple_shroom', 'mega_shroom', 'star'] : ['golden_shroom', 'triple_shroom', 'star']);
+        myForcedBack = pick(isWorld ? ['golden_shroom', 'triple_shroom', 'mega_shroom'] : ['golden_shroom', 'triple_shroom', 'star']);
         thunderHolderRank = myRank;
       } else {
         const lowestAlly = rows.slice().reverse().find(r => r.teamId === 'self' && !r.isMe);
@@ -497,11 +521,33 @@ window.MKGenerator = (function () {
       myForcedBack = pick(['star', 'bullet_bill', 'golden_shroom', 'triple_shroom', 'mega_shroom']);
     }
 
+    // 自分が最下位サンダー回しゾーン＆サンダー可能時間帯＆まだサンダー未所持の場合、
+    // 無敵を抱えて居座る不自然な配牌を避け「サンダー引きに行く」or「サンダー引いた」構成にする
+    if (canHuntThunder && isLastZone(myRank, n) && thunderHolderRank !== myRank) {
+      if (Math.random() < 0.35) {
+        myForcedFront = 'lightning';
+        myForcedBack = pick(['golden_shroom', 'triple_shroom']);
+        thunderHolderRank = myRank;
+      } else {
+        myForcedFront = pick(['golden_shroom', 'triple_shroom']);
+        myForcedBack = myForcedFront === 'golden_shroom' ? 'triple_shroom' : 'golden_shroom';
+      }
+    }
+
     let myCoins;
     if (archetype === 'bag_or_push') myCoins = rand(2, Math.round(maxCoins * 0.45));
     else if (progress.phaseKey === 'early') myCoins = rand(3, Math.round(maxCoins * 0.6));
     else if (myRank <= 3) myCoins = rand(Math.round(maxCoins * 0.65), maxCoins);
     else myCoins = rand(Math.round(maxCoins * 0.35), maxCoins);
+
+    // 1位の場合は常に1位テーブルに実在するアイテムのみに制限（赤・キノコ・攻撃花等の不自然な配牌を完全防止）
+    if (myRank === 1) {
+      const valid1st = new Set(isWorld
+        ? ['coin', 'banana', 'green_shell', 'question_blk', 'super_horn', 'feather', 'bob_omb']
+        : ['coin', 'banana', 'green_shell', 'super_horn', 'bob_omb']);
+      if (myForcedFront && !valid1st.has(myForcedFront)) myForcedFront = null;
+      if (myForcedBack && !valid1st.has(myForcedBack)) myForcedBack = null;
+    }
 
     // 自分のアイテム確定
     const myItems = rollItemsForRank(gameData, formatInfo, myRank, myDistTier, progress.phaseKey, myForcedFront, myForcedBack);
@@ -516,6 +562,7 @@ window.MKGenerator = (function () {
     const standings = rows.map(row => {
       const ratio = (row.rank - 1) / Math.max(1, n - 1);
       const dTier = row.rank === 1 ? 'front' : ratio <= 0.25 ? 'close' : ratio <= 0.65 ? 'mid' : 'far';
+      const inLastZone = isLastZone(row.rank, n);
 
       if (row.isMe) {
         return {
@@ -525,7 +572,7 @@ window.MKGenerator = (function () {
             front: myItems.front,
             back: myItems.back,
             coins: myCoins,
-            tag: deriveAllyTag(row.rank, n, myItems.front, myItems.back, myCoins, maxCoins)
+            tag: deriveAllyTag(row.rank, n, myItems.front, myItems.back, myCoins, maxCoins, canHuntThunder && !thunderHolderRank)
           },
           enemySight: null
         };
@@ -536,8 +583,12 @@ window.MKGenerator = (function () {
         let fFront = null, fBack = null;
         if (thunderHolderRank === row.rank) {
           fFront = 'lightning';
-          fBack = pick(['golden_shroom', 'triple_shroom', 'star']);
-        } else if (archetype === 'ally_thunder' && row.rank >= Math.ceil(n * 0.45) && allyInvincibleCount < 2) {
+          fBack = pick(['golden_shroom', 'triple_shroom']);
+        } else if (canHuntThunder && inLastZone && !thunderHolderRank) {
+          // 最下位味方は無敵保持して居座らずサンダーを引きに行っている（吐きながら割り直し中）
+          fFront = pick(['golden_shroom', 'triple_shroom']);
+          fBack = fFront === 'golden_shroom' ? 'triple_shroom' : 'golden_shroom';
+        } else if (archetype === 'ally_thunder' && row.rank >= Math.ceil(n * 0.45) && !inLastZone && allyInvincibleCount < 2) {
           fFront = pick(['triple_shroom', 'mushroom', 'red_shell']);
           fBack = pick(['star', 'bullet_bill', 'boo']);
         }
@@ -545,9 +596,15 @@ window.MKGenerator = (function () {
         const it = rollItemsForRank(gameData, formatInfo, row.rank, dTier, progress.phaseKey, fFront, fBack);
         // 既にサンダー保持者がいるなら重複させない
         if (thunderHolderRank && thunderHolderRank !== row.rank) {
-          if (it.front === 'lightning') it.front = 'star';
-          if (it.back === 'lightning') it.back = 'golden_shroom';
+          if (it.front === 'lightning') it.front = 'golden_shroom';
+          if (it.back === 'lightning') it.back = 'triple_shroom';
         }
+        // サンダー可能時間帯の最下位味方が無敵保持になるのを防ぐ
+        if (canHuntThunder && inLastZone && thunderHolderRank !== row.rank) {
+          if (INVINCIBLE_ITEMS.has(it.front)) it.front = 'golden_shroom';
+          if (INVINCIBLE_ITEMS.has(it.back)) it.back = 'triple_shroom';
+        }
+
         if (INVINCIBLE_ITEMS.has(it.front) || INVINCIBLE_ITEMS.has(it.back)) allyInvincibleCount++;
         const aCoins = row.rank <= 3 ? rand(Math.round(maxCoins * 0.6), maxCoins) : rand(Math.round(maxCoins * 0.25), maxCoins);
 
@@ -558,7 +615,7 @@ window.MKGenerator = (function () {
             front: it.front,
             back: it.back,
             coins: aCoins,
-            tag: deriveAllyTag(row.rank, n, it.front, it.back, aCoins, maxCoins)
+            tag: deriveAllyTag(row.rank, n, it.front, it.back, aCoins, maxCoins, canHuntThunder && !thunderHolderRank)
           },
           enemySight: null
         };
@@ -569,32 +626,36 @@ window.MKGenerator = (function () {
       let enemySight = { type: 'hidden', item: null, note: null };
 
       if (isNear) {
-        // 近辺の敵の内部表アイテムを抽選
         let forcedEnemyFront = null;
         if (archetype === 'red_care' && row.rank === myRank + 1) {
           forcedEnemyFront = Math.random() < 0.7 ? 'red_shell' : 'triple_red';
+        } else if (canHuntThunder && inLastZone) {
+          // 最下位の敵は無敵保持ではなくサンダーを引きに行っている（金キノ/キノ3/サンダー狙い）
+          forcedEnemyFront = pick(['golden_shroom', 'triple_shroom', 'lightning']);
         }
         const eItems = rollItemsForRank(gameData, formatInfo, row.rank, dTier, progress.phaseKey, forcedEnemyFront, null);
         const frontMeta = gameData.items[eItems.front];
 
-        // ゲーム仕様に基づく目視可否判定
-        // World: visibleTrail === true（物理後ろ装備）のみ自動で見える。金キノ・無敵・花等は不可視。
-        // 8DX: visibleTrail === true かつ約85%で装備・ケツ付け中なら見える（赤ケア時は100%）。
-        const isTrailing = frontMeta && frontMeta.visibleTrail && (isWorld || forcedEnemyFront || Math.random() < 0.85);
+        // 最下位の敵がサンダー時間帯にミラ8等で居座らないよう補正
+        const canTrail = frontMeta && frontMeta.visibleTrail && !(canHuntThunder && inLastZone && eItems.front === 'crazy_eight');
+        const isTrailing = canTrail && (isWorld || forcedEnemyFront || Math.random() < 0.85);
 
         if (isTrailing) {
           enemySight = { type: 'visible_item', item: eItems.front, note: null };
           seenEnemyThreats.push({ rank: row.rank, teamId: row.teamId, item: eItems.front, isBehind: row.rank > myRank });
         } else {
-          // 視界内だが外から見える装備がない（＝金キノ・キノコ・無敵・花系・クラ・コイン等の可能性）
+          // 視界内だが外から見える装備がない（最下位ならサンダー狙い/金キノ、中上位ならキノコ/無敵/花系等）
           enemySight = { type: 'no_trail', item: null, note: null };
         }
       } else {
-        // 視界外の敵：アイテムは一切不明！
-        // 稀にミニマップ／発動エフェクト／下位止まりなど実戦で分かる観察事実のみ1行付与
-        if (row.rank >= n - 2 && progress.phaseKey !== 'early' && Math.random() < 0.25) {
+        // 視界外の敵：アイテムは一切不明！実戦のミニマップ観察のみ稀に付与
+        if (inLastZone && canHuntThunder && !thunderHolderRank && Math.random() < 0.45) {
+          // 最下位の敵はサンダーを引きに行っている（無敵保持・無敵発動は絶対に付かない）
+          enemySight = { type: 'map_hint', item: null, note: pick(['マップ: サンダー回し', 'マップ: 減速割り']) };
+        } else if (row.rank >= n - 2 && !inLastZone && progress.phaseKey !== 'early' && Math.random() < 0.2) {
           enemySight = { type: 'map_hint', item: null, note: 'マップ: 減速割り' };
-        } else if (row.rank >= Math.ceil(n * 0.55) && progress.phaseKey !== 'early' && Math.random() < 0.08) {
+        } else if (row.rank >= Math.ceil(n * 0.55) && !inLastZone && progress.phaseKey !== 'early' && Math.random() < 0.08) {
+          // スター・キラー発動中が確認されるのは上がり始めた中下位のみ（最下位は除外）
           enemySight = { type: 'map_hint', item: null, note: pick(['キラー走行中', 'スター発動確認']) };
         }
       }
@@ -616,7 +677,7 @@ window.MKGenerator = (function () {
       autoTrail: isWorld && !!(frontMeta && frontMeta.autoTrail)
     };
 
-    return { standings, player, thunderHolderRank, seenEnemyThreats };
+    return { standings, player, thunderHolderRank, seenEnemyThreats, canHuntThunder };
   }
 
   /** 距離感生成 */
@@ -723,12 +784,15 @@ window.MKGenerator = (function () {
   }
 
   /** 場の状況（サンダー・トゲゾー・リアル短縮VCコール）＋「論点チェック」生成 */
-  function generateFieldAndPoints(gameData, formatInfo, course, standings, myRank, player, progress, match, archetype, thunderHolderRank, seenEnemyThreats, fieldFilter) {
+  function generateFieldAndPoints(gameData, formatInfo, course, standings, myRank, player, progress, match, archetype, thunderHolderRank, seenEnemyThreats, fieldFilter, thunderWindow, canHuntThunder) {
     const isWorld = gameData.id === 'mkworld';
+    const n = formatInfo.players;
     const hasSpiny = player.frontItem === 'spiny_shell' || player.backItem === 'spiny_shell';
     const allySpiny = standings.find(s => s.teamId === 'self' && !s.isMe && (s.allyInfo.front === 'spiny_shell' || s.allyInfo.back === 'spiny_shell'));
+    const enemyInLast = standings.find(s => s.teamId !== 'self' && isLastZone(s.rank, n));
+    const allyHunter = standings.find(s => s.teamId === 'self' && !s.isMe && s.allyInfo && s.allyInfo.tag === 'サンダー狙い');
 
-    // --- サンダー状況 ---
+    // --- サンダー状況（先に決めた thunderWindow と完全整合）---
     let thunder;
     if (thunderHolderRank === myRank) {
       thunder = {
@@ -748,45 +812,43 @@ window.MKGenerator = (function () {
           : `味方${thunderHolderRank}位以外全員に落下 / 回避合わせ＆吐き判断`,
         gaugePercent: 100
       };
-    } else if (progress.phaseKey === 'early') {
+    } else if (thunderWindow === 'early') {
       thunder = {
         level: 'early',
         label: '解禁前〜解禁直後',
         elapsedText: `レース経過 約${progress.raceSec}秒（30秒解禁ライン付近）`,
         gaugePercent: 22
       };
+    } else if (thunderWindow === 'safe') {
+      const ago = rand(6, 20);
+      thunder = {
+        level: 'safe',
+        label: `${ago}秒前に発生済み`,
+        elapsedText: isWorld
+          ? `新規出現クール中（※ワールドは最大3本ストック可のため2本目警戒は微残）`
+          : `30秒クールタイム中（あと約${30 - ago}秒は新規出現なし）`,
+        gaugePercent: Math.round((ago / 45) * 100)
+      };
+    } else if (thunderWindow === 'warn') {
+      const ago = rand(32, 44);
+      thunder = {
+        level: 'warn',
+        label: `未発生 ${ago}秒経過`,
+        elapsedText: enemyInLast
+          ? `敵(${enemyInLast.rank}位)が最下位でサンダー引きに行っている時間帯（無敵温存を意識）`
+          : `下位ボックスから出始めている時間帯（最下位サンダー回し進行中）`,
+        gaugePercent: 72
+      };
     } else {
-      const tPool = (archetype === 'thunder_carry' || fieldFilter === 'thunder')
-        ? [['danger', 75], ['warn', 25]]
-        : [['safe', 30], ['warn', 35], ['danger', 35]];
-      const tType = pickWeighted(tPool);
-      if (tType === 'safe') {
-        const ago = rand(6, 20);
-        thunder = {
-          level: 'safe',
-          label: `${ago}秒前に発生済み`,
-          elapsedText: isWorld
-            ? `新規出現クール中（※ワールドは最大3本ストック可のため2本目警戒は微残）`
-            : `30秒クールタイム中（あと約${30 - ago}秒は新規出現なし）`,
-          gaugePercent: Math.round((ago / 45) * 100)
-        };
-      } else if (tType === 'warn') {
-        const ago = rand(32, 44);
-        thunder = {
-          level: 'warn',
-          label: `未発生 ${ago}秒経過`,
-          elapsedText: `下位ボックスから出始めている時間帯（無敵温存を意識）`,
-          gaugePercent: 72
-        };
-      } else {
-        const ago = rand(48, Math.max(54, Math.min(78, progress.raceSec)));
-        thunder = {
-          level: 'danger',
-          label: `超高警戒（${ago}秒未発生）`,
-          elapsedText: `敵下位が既に抱えている可能性高（${progress.code}での回避・ケア必須）`,
-          gaugePercent: 96
-        };
-      }
+      const ago = rand(48, Math.max(54, Math.min(78, progress.raceSec)));
+      thunder = {
+        level: 'danger',
+        label: `超高警戒（${ago}秒未発生）`,
+        elapsedText: enemyInLast
+          ? `敵(${enemyInLast.rank}位)がサンダー回し中・既に保持の可能性高（${progress.code}ケア必須）`
+          : `敵下位が既に抱えている可能性高（${progress.code}での回避・ケア必須）`,
+        gaugePercent: 96
+      };
     }
 
     // --- トゲゾー状況 ---
@@ -862,8 +924,15 @@ window.MKGenerator = (function () {
       }
     }
 
-    // 3. 回避持ち / 打開味方のコール
-    const invAlly = allies.find(a => a.rank !== thunderHolderRank && a.rank > 2 && (INVINCIBLE_ITEMS.has(a.allyInfo.front) || INVINCIBLE_ITEMS.has(a.allyInfo.back)));
+    // 3. 最下位サンダー回し味方 or 回避持ち味方のコール
+    if (allyHunter && calls.length < 3) {
+      calls.push({
+        speaker: 'ally',
+        rank: allyHunter.rank,
+        text: `「${allyHunter.rank}位回し中、まだサンダー引けてない（次ダブルで引きに行く）」`
+      });
+    }
+    const invAlly = allies.find(a => a.rank !== thunderHolderRank && a.rank > 2 && !isLastZone(a.rank, n) && (INVINCIBLE_ITEMS.has(a.allyInfo.front) || INVINCIBLE_ITEMS.has(a.allyInfo.back)));
     if (invAlly && calls.length < 3) {
       const ii = invAlly.allyInfo;
       calls.push({
@@ -920,7 +989,8 @@ window.MKGenerator = (function () {
     if (thunderHolderRank === myRank) {
       checkpoints.push(`【サンダー発射判断】味方の回避持ち・上位の防御状況を確認。${isWorld ? 'ワールド仕様で自分より前のみ落下＋復帰が早めなため、敵のボックス直後や味方の無敵合わせを狙えるか？' : '味方の無敵回避カウントを合わせ、敵のダブル直後やグライダー・SC地点で刺せるか？'}`);
     } else if (thunder.level === 'danger') {
-      checkpoints.push(`【サンダーケア】${thunder.label}。${INVINCIBLE_ITEMS.has(player.frontItem) || INVINCIBLE_ITEMS.has(player.backItem) ? '手持ち無敵をいつ吐いて回避を狙うか（温存して裏交換するか）？' : '無敵なしのため、被弾前提で先にアイテムを消化・交換しておくか？'}`);
+      const enemyLastNote = enemyInLast ? `敵(${enemyInLast.rank}位)が最下位でサンダーを引きに行っている状況。` : '';
+      checkpoints.push(`【サンダーケア】${thunder.label}。${enemyLastNote}${INVINCIBLE_ITEMS.has(player.frontItem) || INVINCIBLE_ITEMS.has(player.backItem) ? '手持ち無敵をいつ吐いて回避を狙うか（温存して裏交換するか）？' : '無敵なしのため、被弾前提で先にアイテムを消化・交換しておくか？'}`);
     } else if (spiny.level === 'active') {
       checkpoints.push(`【トゲゾー処理】飛来中のトゲで1位が被弾する前提で、2位との距離・巻き込み回避・ブレーキ譲りの是非を判断。`);
     } else {
@@ -964,6 +1034,8 @@ window.MKGenerator = (function () {
       : generateCourse(gameData, routeMode, archetype);
 
     const progress = generateProgress(course, archetype, fieldFilter);
+    const thunderWindow = decideThunderWindow(progress, archetype, fieldFilter);
+    let canHuntThunder = (thunderWindow === 'warn' || thunderWindow === 'danger') && progress.phaseKey !== 'final';
 
     let standings, myRank, player, thunderHolderRank = null, seenEnemyThreats = [];
     if (locks.standings && sameBase) {
@@ -980,11 +1052,12 @@ window.MKGenerator = (function () {
     } else {
       const skel = generateStandingsSkeleton(formatInfo, archetype, rankFilter);
       myRank = skel.myRank;
-      const pop = populatePlayersAndSight(gameData, formatInfo, skel.rows, myRank, progress, archetype);
+      const pop = populatePlayersAndSight(gameData, formatInfo, skel.rows, myRank, progress, archetype, thunderWindow);
       standings = pop.standings;
       player = pop.player;
       thunderHolderRank = pop.thunderHolderRank;
       seenEnemyThreats = pop.seenEnemyThreats;
+      canHuntThunder = pop.canHuntThunder;
     }
 
     const distance = generateDistance(myRank, formatInfo.players, standings, progress);
@@ -1004,7 +1077,7 @@ window.MKGenerator = (function () {
 
     const field = generateFieldAndPoints(
       gameData, formatInfo, course, standings, myRank, player, progress, match,
-      archetype, thunderHolderRank, seenEnemyThreats, fieldFilter
+      archetype, thunderHolderRank, seenEnemyThreats, fieldFilter, thunderWindow, canHuntThunder
     );
 
     return {
