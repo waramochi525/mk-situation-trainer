@@ -211,10 +211,18 @@ window.MKValidator = (function () {
       }
     });
 
-    // --- NG制約8: 不自然なVCチェック（4〜20文字・丁寧語禁止）---
+    // --- NG制約8: 不自然なVCチェック（4〜20文字・丁寧語禁止・同一順位の重複発言禁止）---
     if (sc.field && Array.isArray(sc.field.calls)) {
-      sc.field.calls.forEach((c, idx) => {
+      const seenAllyRanks = new Set();
+      sc.field.calls.forEach((c) => {
         if (c.speaker === 'ally') {
+          if (seenAllyRanks.has(c.rank)) {
+            errors.push(`NG8: Duplicate ally VC speaker rank ${c.rank}`);
+          }
+          seenAllyRanks.add(c.rank);
+          if (c.rank === sc.myRank) {
+            errors.push(`NG8: Self rank ${c.rank} used as ally VC speaker`);
+          }
           const clean = String(c.text || '').replace(/[「」]/g, '').trim();
           if (clean.length < 4 || clean.length > 20) {
             errors.push(`NG8: Ally VC length out of 4..20 (${clean.length}): "${clean}"`);

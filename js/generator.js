@@ -1070,33 +1070,49 @@ window.MKGenerator = (function () {
     const vcMeta = { scHeadIsEnemy: null, handoffAllyRank: null };
     const getShort = (id) => (gameData.items[id] ? gameData.items[id].short : id);
     const allies = standings.filter(s => s.teamId === 'self' && !s.isMe);
+    const spokenAllyRanks = new Set();
+
+    const pickUnspokenAlly = (preferPredicate, fromEnd = false) => {
+      const pool = fromEnd ? allies.slice().reverse() : allies;
+      if (preferPredicate) {
+        const preferred = pool.find(a => !spokenAllyRanks.has(a.rank) && preferPredicate(a));
+        if (preferred) return preferred;
+      }
+      return pool.find(a => !spokenAllyRanks.has(a.rank)) || null;
+    };
 
     const pushAllyCall = (rank, rawText) => {
-      if (calls.length >= 3) return;
+      if (calls.length >= 3 || rank === myRank || spokenAllyRanks.has(rank)) return false;
       // 安全ガード: 必ず20文字以内に収める
       const text = rawText.length > 20 ? rawText.slice(0, 19) : rawText;
       calls.push({ speaker: 'ally', rank, text: `「${text}」` });
+      spokenAllyRanks.add(rank);
+      return true;
     };
 
     // 1. アーキタイプ固有の決定的コール（8.1ルール4: 正解行動を確定させるヒント）
     if (archetype === 'front_sc_call') {
       const scIsEnemy = Math.random() < 0.65;
-      vcMeta.scHeadIsEnemy = scIsEnemy;
       const cluster = findAllyClusterCall(standings);
-      const frontSpeaker = allies.find(a => a.rank <= 5) || allies[0];
+      const frontSpeaker = pickUnspokenAlly(a => a.rank <= 5 && !(spiny.level === 'active' && a.rank === 1))
+        || pickUnspokenAlly(a => a.rank <= 5);
       if (cluster && frontSpeaker) pushAllyCall(frontSpeaker.rank, cluster);
-      const spotter = allies.find(a => a.rank > myRank) || allies[allies.length - 1];
-      if (spotter) pushAllyCall(spotter.rank, scIsEnemy ? 'ショトカ先頭敵！' : 'ショトカ味方');
+      const spotter = allies.find(a => !spokenAllyRanks.has(a.rank) && a.rank > myRank && a.rank !== thunderHolderRank)
+        || allies.find(a => !spokenAllyRanks.has(a.rank) && a.rank > myRank)
+        || pickUnspokenAlly(null, true);
+      if (spotter && pushAllyCall(spotter.rank, scIsEnemy ? 'ショトカ先頭敵！' : 'ショトカ味方')) {
+        vcMeta.scHeadIsEnemy = scIsEnemy;
+      }
     } else if (archetype === 'table_handoff') {
-      const helper = allies.find(a => a.rank < myRank && a.rank >= 4) || allies[0];
-      if (helper) {
+      const helper = pickUnspokenAlly(a => a.rank < myRank && a.rank >= 4 && a.rank !== thunderHolderRank)
+        || pickUnspokenAlly(a => a.rank < myRank && a.rank >= 4);
+      if (helper && pushAllyCall(helper.rank, '下がれるよ、運搬して')) {
         vcMeta.handoffAllyRank = helper.rank;
-        pushAllyCall(helper.rank, '下がれるよ、運搬して');
       }
     }
 
     // 2. 味方サンダー所持コール（表＝即撃ち可 / 裏＝即撃ち不可を厳密区別！）
-    if (thunderHolderRank && thunderHolderRank !== myRank && progress.raceSec >= 30 && holderRow) {
+    if (thunderHolderRank && thunderHolderRank !== myRank && progress.raceSec >= 30 && holderRow && !spokenAllyRanks.has(thunderHolderRank)) {
       if (holderIsBack) {
         const fShort = getShort(holderRow.allyInfo.front);
         pushAllyCall(thunderHolderRank, `${fShort}裏サンダー`);
@@ -1104,7 +1120,7 @@ window.MKGenerator = (function () {
         pushAllyCall(thunderHolderRank, pick(['サンダー引いた、すぐ撃てる', '味サンあり、運搬いる？']));
       }
     } else if (thunderHolderRank === myRank && progress.raceSec >= 30) {
-      const invAlly = allies.find(a => INVINCIBLE_ITEMS.has(a.allyInfo.front) || INVINCIBLE_ITEMS.has(a.allyInfo.back));
+      const invAlly = allies.find(a => !spokenAllyRanks.has(a.rank) && (INVINCIBLE_ITEMS.has(a.allyInfo.front) || INVINCIBLE_ITEMS.has(a.allyInfo.back)));
       if (invAlly) {
         const invId = INVINCIBLE_ITEMS.has(invAlly.allyInfo.back) ? invAlly.allyInfo.back : invAlly.allyInfo.front;
         pushAllyCall(invAlly.rank, `${invAlly.rank}位${getShort(invId)}あり、撃ってOK`);
@@ -1113,24 +1129,24 @@ window.MKGenerator = (function () {
 
     // 3. トゲゾー関連の超短文コール
     if (spiny.level === 'active' && calls.length < 3) {
-      const firstAlly = allies.find(a => a.rank === 1);
+      const firstAlly = allies.find(a => a.rank === 1 && !spokenAllyRanks.has(1));
       if (firstAlly) {
         const hasHorn = firstAlly.allyInfo.front === 'super_horn' || firstAlly.allyInfo.back === 'super_horn';
         pushAllyCall(1, hasHorn ? 'トゲきた、クラで消す' : (standings[1].teamId === 'self' ? 'トゲきた、1位譲る' : 'トゲきた、クラなし'));
       }
-    } else if (allySpiny && calls.length < 3) {
+    } else if (allySpiny && !spokenAllyRanks.has(allySpiny.rank) && calls.length < 3) {
       pushAllyCall(allySpiny.rank, leader.teamId === 'self' ? 'トゲ保持、了解' : 'トゲ投げるよ');
     }
 
     // 4. テーブル役・運搬・塊報告・6666指定・IGL点差方針
-    if (allyHunter && calls.length < 3) {
+    if (allyHunter && !spokenAllyRanks.has(allyHunter.rank) && calls.length < 3) {
       pushAllyCall(allyHunter.rank, pick(['1回下で割るわ', 'テーブル回してる']));
     }
-    const completeAlly = allies.find(a => a.allyInfo.tag === '完成');
+    const completeAlly = allies.find(a => !spokenAllyRanks.has(a.rank) && a.allyInfo.tag === '完成');
     if (completeAlly && calls.length < 3) {
       pushAllyCall(completeAlly.rank, `${completeAlly.rank}位で完成してる`);
     } else {
-      const invAlly = allies.find(a => a.rank !== thunderHolderRank && a.rank > 3 && !isLastZone(a.rank, n) && (INVINCIBLE_ITEMS.has(a.allyInfo.front) || INVINCIBLE_ITEMS.has(a.allyInfo.back)));
+      const invAlly = allies.find(a => !spokenAllyRanks.has(a.rank) && a.rank !== thunderHolderRank && a.rank > 3 && !isLastZone(a.rank, n) && (INVINCIBLE_ITEMS.has(a.allyInfo.front) || INVINCIBLE_ITEMS.has(a.allyInfo.back)));
       if (invAlly && calls.length < 3) {
         const invId = INVINCIBLE_ITEMS.has(invAlly.allyInfo.back) ? invAlly.allyInfo.back : invAlly.allyInfo.front;
         pushAllyCall(invAlly.rank, `${invAlly.rank}位${getShort(invId)}運搬中`);
@@ -1139,20 +1155,20 @@ window.MKGenerator = (function () {
 
     if (calls.length < 2) {
       const cluster = findAllyClusterCall(standings);
-      const spk = allies.find(a => a.rank <= 6) || allies[0];
+      const spk = pickUnspokenAlly(a => a.rank <= 6);
       if (cluster && spk) pushAllyCall(spk.rank, cluster);
     }
 
     if (calls.length < 3 && is6666 && priorityRival) {
       const rivalTopCount = standings.filter(s => s.teamId === priorityRival.id && s.rank <= 6).length;
-      const spk = allies[0];
+      const spk = pickUnspokenAlly();
       if (spk) {
         if (rivalTopCount >= 2) pushAllyCall(spk.rank, `${priorityRival.short}前${rivalTopCount}枚、そこ潰して`);
         else if (priorityRival.liveRaceScore <= 28) pushAllyCall(spk.rank, `${priorityRival.short}沈んでる、安定で`);
       }
     } else if (calls.length < 3 && match.raceNum >= 10) {
       const diff = match.teams[0].prevScore - match.teams[1].prevScore;
-      const spk = allies[0];
+      const spk = pickUnspokenAlly();
       if (spk && diff >= 18) pushAllyCall(spk.rank, '点数勝ってる、安定で');
       else if (spk && diff <= -18) pushAllyCall(spk.rank, '点差きつい、打開増やそ');
     }
