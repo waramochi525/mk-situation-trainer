@@ -1,6 +1,15 @@
 /**
- * Mario Kart Competitive Specs & Constraints バリデーター
- * 3モード (mk8dx_6v6 / mkw_6v6 / mkw_6666) のスペック整合性と5大NG盤面制約を厳密検証
+ * Mario Kart Competitive Specs & 8大NG盤面 バリデーター (v3.0)
+ * 準拠: docs/mk-knowledge/mario_kart_competitive_knowledge_master.md (10.2章 & 11.1章)
+ *
+ * 1. 上位(1〜3位)強アイテム禁止
+ * 2. 開始30秒未満(1-1等)サンダー禁止
+ * 3. 人数・点数(82 / 144)矛盾禁止
+ * 4. 落下・グライダー仕様の誤認禁止（MK8DX落とサン廃止＆落下残存 / MKW落下全消失）
+ * 5. タイトル要素混入禁止（8DX⇔MKW完全分離）
+ * 6. 6666の2チーム扱い禁止（「敵チーム」「敵全員」禁止）
+ * 7. 味方誤爆・役割無視の正解化禁止
+ * 8. 不自然なVC禁止（味方VCは4〜20文字以内・丁寧語禁止）
  */
 window.MKValidator = (function () {
   const MODE_SPECS = {
@@ -48,17 +57,18 @@ window.MKValidator = (function () {
     }
   };
 
-  // NG制約1: 上位(1〜3位)への付与禁止対象の強アイテム
   const FORBIDDEN_TOP3_ITEMS = new Set(['bullet_bill', 'lightning', 'star', 'golden_shroom', 'mega_shroom']);
-  // 1位テーブル外アイテム
   const ALLOWED_1ST_8DX = new Set(['coin', 'banana', 'green_shell', 'super_horn', 'bob_omb']);
   const ALLOWED_1ST_MKW = new Set(['coin', 'banana', 'green_shell', 'question_blk', 'super_horn', 'feather', 'bob_omb']);
 
-  // タイトル固有アイテム（混入検知用）
   const MKW_ONLY_ITEMS = new Set(['coin_shell', 'question_blk', 'mega_shroom', 'ice_flower', 'hammer', 'feather', 'kamek']);
   const MK8DX_ONLY_ITEMS = new Set(['piranha', 'crazy_eight']);
-  const MKW_ONLY_TERMS = ['チャージジャンプ', 'レールスライド', '壁走り', 'ウォールラン', '道中ルート', '道中エリア', '6666', '20枚'];
-  const MK8DX_ONLY_THEORY_TERMS = ['表コイン', '距離テーブル'];
+
+  // NG制約5: タイトル要素混入キーワード
+  const MKW_ONLY_TERMS = ['チャージジャンプ', 'レールスライド', '壁走り', 'ウォールラン', '道中ルート', '道中エリア', '6666', '20枚', 'ジュゲムダッシュ', 'デカ'];
+  const MK8DX_ONLY_THEORY_TERMS = ['L長押しでケツ付け', 'スターループ', '距離制前提で最終盤はサンダーが出ない'];
+  // NG制約8: VC丁寧語・不自然口調の禁止パターン
+  const VC_POLITE_TERMS = ['です', 'ます', 'でしょうか', 'ください', 'しましょう', 'みんな、'];
 
   function resolveModeId(game, format) {
     if (game === 'mk8dx') return 'mk8dx_6v6';
@@ -69,10 +79,6 @@ window.MKValidator = (function () {
     return MODE_SPECS[modeId] || MODE_SPECS.mk8dx_6v6;
   }
 
-  /**
-   * シチュエーションオブジェクトを全5制約に照らして検証する
-   * @returns {{ valid: boolean, errors: string[] }}
-   */
   function validate(sc) {
     const errors = [];
     if (!sc || typeof sc !== 'object') {
@@ -82,15 +88,14 @@ window.MKValidator = (function () {
     const modeId = sc.modeId || resolveModeId(sc.game, sc.format);
     const spec = MODE_SPECS[modeId];
     if (!spec) {
-      errors.push(`Unknown modeId: ${modeId}`);
-      return { valid: false, errors };
+      return { valid: false, errors: [`Unknown modeId: ${modeId}`] };
     }
 
     const gd = window.MKData[spec.game];
     const allowedCourseIds = new Set(gd.courses.map(c => c.id));
     const allowedItemIds = new Set(Object.keys(gd.items));
 
-    // --- 制約4: タイトル間の要素混入禁止 ---
+    // --- NG制約5: タイトル要素混入禁止 ---
     if (sc.game !== spec.game) errors.push(`game mismatch: ${sc.game} vs ${spec.game}`);
     if (sc.format !== spec.format) errors.push(`format mismatch: ${sc.format} vs ${spec.format}`);
     if (sc.player.maxCoins !== spec.maxCoins) errors.push(`maxCoins mismatch: ${sc.player.maxCoins} vs ${spec.maxCoins}`);
@@ -99,7 +104,6 @@ window.MKValidator = (function () {
       errors.push('Route course is forbidden in mk8dx_6v6');
     }
 
-    // コースIDのタイトル整合
     if (sc.course) {
       if (sc.course.isRoute) {
         const parts = String(sc.course.id).split('__');
@@ -111,22 +115,7 @@ window.MKValidator = (function () {
       }
     }
 
-    // MK8DXにMKW固有用語が混入していないか
-    if (spec.game === 'mk8dx') {
-      const textBlob = [
-        sc.progress && sc.progress.lapLabel,
-        sc.progress && sc.progress.detailLabel,
-        ...(sc.field && sc.field.calls ? sc.field.calls.map(c => c.text) : []),
-        ...(sc.field && sc.field.checkpoints ? sc.field.checkpoints : [])
-      ].join(' ');
-      for (const term of MKW_ONLY_TERMS) {
-        if (textBlob.includes(term)) {
-          errors.push(`MKW term "${term}" leaked into mk8dx_6v6`);
-        }
-      }
-    }
-
-    // --- 制約3: 人数・順位・点数の矛盾禁止 ---
+    // --- NG制約3: 人数・順位・点数の矛盾禁止 ---
     if (!Array.isArray(sc.standings) || sc.standings.length !== spec.players) {
       errors.push(`Standings length mismatch: ${sc.standings && sc.standings.length} vs ${spec.players}`);
     } else {
@@ -134,7 +123,7 @@ window.MKValidator = (function () {
       let meCount = 0;
       sc.standings.forEach((row, idx) => {
         if (row.rank !== idx + 1) errors.push(`Rank sequence broken at index ${idx}`);
-        if (row.points !== spec.points[idx]) errors.push(`Point mismatch at rank ${row.rank}: ${row.points} vs ${spec.points[idx]}`);
+        if (row.points !== spec.points[idx]) errors.push(`Point mismatch at rank ${row.rank}`);
         teamCounts[row.teamId] = (teamCounts[row.teamId] || 0) + 1;
         if (row.isMe) meCount++;
       });
@@ -143,10 +132,10 @@ window.MKValidator = (function () {
         errors.push(`myRank mismatch: ${sc.myRank}`);
       }
       if (Object.keys(teamCounts).length !== spec.teams) {
-        errors.push(`Team count mismatch: ${Object.keys(teamCounts).length} vs ${spec.teams}`);
+        errors.push(`Team count mismatch`);
       }
       for (const [tid, cnt] of Object.entries(teamCounts)) {
-        if (cnt !== spec.teamSize) errors.push(`Team ${tid} size mismatch: ${cnt} vs ${spec.teamSize}`);
+        if (cnt !== spec.teamSize) errors.push(`Team ${tid} size mismatch: ${cnt}`);
       }
     }
 
@@ -154,32 +143,24 @@ window.MKValidator = (function () {
       errors.push(`Match teams length mismatch`);
     } else {
       const sumLive = sc.match.teams.reduce((s, t) => s + t.liveRaceScore, 0);
-      if (sumLive !== spec.totalRacePoints) {
-        errors.push(`Live race score sum mismatch: ${sumLive} vs ${spec.totalRacePoints}`);
-      }
+      if (sumLive !== spec.totalRacePoints) errors.push(`Live race score sum mismatch: ${sumLive}`);
       const expectedPrev = (sc.match.raceNum - 1) * spec.totalRacePoints;
       const sumPrev = sc.match.teams.reduce((s, t) => s + t.prevScore, 0);
-      if (sumPrev !== expectedPrev) {
-        errors.push(`Prev score sum mismatch: ${sumPrev} vs ${expectedPrev}`);
-      }
+      if (sumPrev !== expectedPrev) errors.push(`Prev score sum mismatch: ${sumPrev}`);
     }
 
-    // --- 制約5: 6666の敵チーム単一化禁止 ---
+    // --- NG制約6: 6666の2チーム扱い禁止 ---
     if (modeId === 'mkw_6666') {
-      if (!sc.match || sc.match.teams.length !== 4) {
-        errors.push('mkw_6666 must have 4 distinct teams');
-      }
+      if (!sc.match || sc.match.teams.length !== 4) errors.push('mkw_6666 must have 4 teams');
       if (!sc.match || !sc.match.priorityRivalId || sc.match.priorityRivalId === 'self') {
-        errors.push('mkw_6666 must identify a priority rival team among the 3 enemy teams');
+        errors.push('mkw_6666 must identify priorityRivalId');
       }
     }
 
-    // --- 制約1 & 制約4 (アイテム) & 制約2 (開始30秒未満のサンダー禁止) ---
+    // --- NG制約2: 開始30秒未満サンダー禁止 ---
     const isBefore30s = sc.progress && typeof sc.progress.raceSec === 'number' && sc.progress.raceSec < 30;
-    if (isBefore30s) {
-      if (sc.field && sc.field.thunder && sc.field.thunder.level !== 'early') {
-        errors.push(`Thunder active/warn/safe before 30s (raceSec=${sc.progress.raceSec}, level=${sc.field.thunder.level})`);
-      }
+    if (isBefore30s && sc.field && sc.field.thunder && sc.field.thunder.level !== 'early') {
+      errors.push(`Thunder active before 30s (raceSec=${sc.progress.raceSec})`);
     }
 
     const checkItemId = (id, ctxLabel) => {
@@ -191,7 +172,6 @@ window.MKValidator = (function () {
 
     checkItemId(sc.player.frontItem, 'player.front');
     checkItemId(sc.player.backItem, 'player.back');
-
     const allowed1st = spec.game === 'mk8dx' ? ALLOWED_1ST_8DX : ALLOWED_1ST_MKW;
 
     (sc.standings || []).forEach(row => {
@@ -199,17 +179,17 @@ window.MKValidator = (function () {
         checkItemId(row.allyInfo.front, `rank${row.rank}.front`);
         checkItemId(row.allyInfo.back, `rank${row.rank}.back`);
         if (row.allyInfo.coins < 0 || row.allyInfo.coins > spec.maxCoins) {
-          errors.push(`Ally rank ${row.rank} coins out of range: ${row.allyInfo.coins}`);
+          errors.push(`Ally rank ${row.rank} coins out of range`);
         }
-        // 制約1: 上位(1〜3位)への強アイテム付与禁止（運搬明示を除く）
+        // NG制約1: 上位(1〜3位)強アイテム禁止
         if (row.rank <= 3 && !row.allyInfo.carriedFromBack) {
           if (FORBIDDEN_TOP3_ITEMS.has(row.allyInfo.front) || FORBIDDEN_TOP3_ITEMS.has(row.allyInfo.back)) {
-            errors.push(`Forbidden strong item in top 3 at rank ${row.rank}: ${row.allyInfo.front}/${row.allyInfo.back}`);
+            errors.push(`NG1: Forbidden strong item in top 3 at rank ${row.rank}`);
           }
         }
         if (row.rank === 1 && !row.allyInfo.carriedFromBack) {
           if (!allowed1st.has(row.allyInfo.front) || !allowed1st.has(row.allyInfo.back)) {
-            errors.push(`Invalid 1st-place item at rank 1: ${row.allyInfo.front}/${row.allyInfo.back}`);
+            errors.push(`NG1: Invalid 1st-place item at rank 1`);
           }
         }
         if (spec.game === 'mk8dx' && row.rank === 1 && row.allyInfo.front === 'coin' && row.allyInfo.back === 'coin') {
@@ -225,56 +205,80 @@ window.MKValidator = (function () {
             errors.push(`Non-visible item leaked for enemy at rank ${row.rank}: ${row.enemySight.item}`);
           }
           if (row.rank <= 3 && FORBIDDEN_TOP3_ITEMS.has(row.enemySight.item)) {
-            errors.push(`Forbidden strong item on top 3 enemy at rank ${row.rank}`);
+            errors.push(`NG1: Forbidden strong item on top 3 enemy`);
           }
         }
       }
     });
 
-    // --- 出力前 必須5項目自己チェック（decision 存在時）---
+    // --- NG制約8: 不自然なVCチェック（4〜20文字・丁寧語禁止）---
+    if (sc.field && Array.isArray(sc.field.calls)) {
+      sc.field.calls.forEach((c, idx) => {
+        if (c.speaker === 'ally') {
+          const clean = String(c.text || '').replace(/[「」]/g, '').trim();
+          if (clean.length < 4 || clean.length > 20) {
+            errors.push(`NG8: Ally VC length out of 4..20 (${clean.length}): "${clean}"`);
+          }
+          for (const polite of VC_POLITE_TERMS) {
+            if (clean.includes(polite)) {
+              errors.push(`NG8: Polite/unnatural VC term "${polite}" in "${clean}"`);
+            }
+          }
+        }
+      });
+    }
+
+    // --- NG制約4・5・6・7: テキスト・判断クイズ・解説の自己チェック ---
+    const progressBlob = [
+      sc.progress && sc.progress.lapLabel,
+      sc.progress && sc.progress.detailLabel,
+      ...(sc.field && sc.field.calls ? sc.field.calls.map(c => c.text) : []),
+      ...(sc.field && sc.field.checkpoints ? sc.field.checkpoints : [])
+    ].join(' ');
+
+    if (spec.game === 'mk8dx') {
+      for (const term of MKW_ONLY_TERMS) {
+        if (progressBlob.includes(term)) errors.push(`NG5: MKW term "${term}" leaked into 8DX field`);
+      }
+    }
+
     if (sc.decision) {
       const d = sc.decision;
       const choices = Array.isArray(d.choices) ? d.choices : [];
       const correctChoices = choices.filter(c => c.isCorrect);
-      if (choices.length < 3) errors.push(`Decision must have >= 3 choices, got ${choices.length}`);
-      if (correctChoices.length !== 1) errors.push(`Decision must have exactly 1 correct choice, got ${correctChoices.length}`);
+      if (choices.length < 3) errors.push(`Decision must have >= 3 choices`);
+      if (correctChoices.length !== 1) errors.push(`Decision must have exactly 1 correct choice`);
 
       const correctText = correctChoices[0] ? correctChoices[0].text : '';
-      const allDecisionText = [
-        d.themeTitle || '',
-        d.theorySummary || '',
-        ...choices.map(c => `${c.text} ${c.feedback}`)
-      ].join(' ');
+      const decisionPositiveBlob = [d.themeTitle || '', d.question || '', d.theorySummary || '', correctText].join(' ');
+      const allDecisionBlob = [decisionPositiveBlob, ...choices.map(c => `${c.text} ${c.feedback}`)].join(' ');
 
-      // 自己チェック1: 味方誤爆チェック（正解行動が味方攻撃・味方1位トゲ・無断即撃ちになっていないか）
-      if (correctText.includes('味方へ赤コウラを前投げ') || correctText.includes('味方に共有せず今すぐサンダー')) {
-        errors.push('Self-check 1 FAIL: Correct choice encourages friendly fire');
+      // NG制約7: 味方誤爆の正解化禁止
+      if (correctText.includes('味方へ赤コウラを前投げ') || correctText.includes('味方へ共有せず即撃ち') || correctText.includes('味方に共有せず今すぐ即撃ち')) {
+        errors.push('NG7: Correct choice encourages friendly fire');
       }
 
-      // 自己チェック2: タイトル混在チェック（8DX⇔MKWの固有セオリー混入）
+      // NG制約4: 落下・グライダー仕様の誤認チェック（正解行動に誤認が入っていないか）
       if (spec.game === 'mk8dx') {
+        if (correctText.includes('グライダーを閉じて') || correctText.includes('落下すると所持アイテムがすべて消える')) {
+          errors.push('NG4: Outdated MK8DX glider/fall rule in correct choice');
+        }
         for (const term of MKW_ONLY_TERMS) {
-          if (allDecisionText.includes(term)) {
-            errors.push(`Self-check 2 FAIL: MKW term "${term}" leaked into 8DX decision`);
-          }
+          if (allDecisionBlob.includes(term)) errors.push(`NG5: MKW term "${term}" leaked into 8DX decision`);
         }
       } else {
+        if (correctText.includes('所持アイテムを温存したまま落下回避') || correctText.includes('落下しても所持アイテムが残る')) {
+          errors.push('NG4: Wrong MKW fall rule in correct choice');
+        }
         for (const term of MK8DX_ONLY_THEORY_TERMS) {
-          if (allDecisionText.includes(term)) {
-            errors.push(`Self-check 2 FAIL: 8DX-only theory "${term}" leaked into MKW decision`);
-          }
+          if (allDecisionBlob.includes(term)) errors.push(`NG5: 8DX term "${term}" leaked into MKW decision`);
         }
       }
 
-      // 自己チェック4: チーム戦視点チェック（解説が存在しチーム観点を持つこと）
-      if (!d.theorySummary || d.theorySummary.length < 15) {
-        errors.push('Self-check 4 FAIL: theorySummary too short');
-      }
-
-      // 自己チェック5: 6666認識チェック（敵を「敵チーム」と単一化していないこと）
+      // NG制約6: 6666の2チーム扱い禁止
       if (modeId === 'mkw_6666') {
-        if (allDecisionText.includes('敵チーム')) {
-          errors.push('Self-check 5 FAIL: "敵チーム" (single enemy team framing) leaked into mkw_6666 decision');
+        if (allDecisionBlob.includes('敵チーム') || allDecisionBlob.includes('敵全員')) {
+          errors.push('NG6: Single enemy team wording leaked into mkw_6666');
         }
       }
     }
@@ -283,14 +287,14 @@ window.MKValidator = (function () {
     if (sc.distance) {
       if (sc.myRank === 1) {
         if (String(sc.distance.gapToFirst).includes('-') || String(sc.distance.gapToFirst).includes('遅れ')) {
-          errors.push(`1st place must not show negative/behind gap: ${sc.distance.gapToFirst}`);
+          errors.push(`1st place must not show negative/behind gap`);
         }
         if (String(sc.distance.packState).includes('前後')) {
-          errors.push(`1st place must not show 前後 packState: ${sc.distance.packState}`);
+          errors.push(`1st place must not show 前後 packState`);
         }
       } else if (sc.myRank === 2 && sc.standings[1] && sc.standings[1].gapBefore === 'tight') {
         if (typeof sc.distance.secFromFirst === 'number' && sc.distance.secFromFirst > 0.5) {
-          errors.push(`2nd place tight behind 1st has inconsistent gap: ${sc.distance.secFromFirst}s`);
+          errors.push(`2nd place tight gap inconsistency: ${sc.distance.secFromFirst}s`);
         }
       }
     }

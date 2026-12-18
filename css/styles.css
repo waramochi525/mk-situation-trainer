@@ -859,6 +859,16 @@ html[data-theme="light"] .vc-pill.sight { color: #b45309; }
   font-weight: 800;
   color: var(--text);
 }
+.decision-question {
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.48;
+  color: var(--text);
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+}
 .btn-reveal-answer {
   font-size: 0.72rem;
   font-weight: 700;

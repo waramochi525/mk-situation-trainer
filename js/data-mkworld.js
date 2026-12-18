@@ -12,7 +12,7 @@ window.MKData.mkworld = {
   shortName: 'MKWorld',
   maxCoins: 20,
   totalRaces: 12,
-  thunderRule: '自分より上位のみ落下・被弾コイン-2・30秒ルール（最大3本ストック可）',
+  thunderRule: '順位制出現・縮小極短・空中/CJ滞空で被害軽減（落下時アイテム全消失）',
   formats: {
     '66': {
       id: '66',
@@ -78,33 +78,33 @@ window.MKData.mkworld = {
    * 金キノ・キノコ・スター・キラー・巨大キノコ・テレサ・サンダー・花系・ハンマー・カメック・ハネ・コイン等は非表示(false)。
    */
   items: {
-    coin:          { id: 'coin',          name: 'コイン',             short: 'コイン',   tag: '加速・コイン+2',      role: 'economy',  autoTrail: false, visibleTrail: false },
-    coin_shell:    { id: 'coin_shell',    name: 'ゴールデンこうら',   short: '金甲羅',   tag: 'コイン生成+攻撃',     role: 'economy',  autoTrail: false, visibleTrail: false },
-    question_blk:  { id: 'question_blk',  name: 'ハテナブロック',     short: 'ハテナ',   tag: '連打コイン最大+8',    role: 'economy',  autoTrail: false, visibleTrail: false },
-    banana:        { id: 'banana',        name: 'バナナ',             short: 'バナナ',   tag: '自動後ろ防御・罠',    role: 'defense',  autoTrail: true,  visibleTrail: true  },
-    triple_banana: { id: 'triple_banana', name: 'トリプルバナナ',     short: 'バナ3',    tag: '自動防御×3',         role: 'defense',  autoTrail: true,  visibleTrail: true  },
-    green_shell:   { id: 'green_shell',   name: 'ミドリこうら',       short: '緑',       tag: '自動後ろ防御・狙撃',  role: 'defense',  autoTrail: true,  visibleTrail: true  },
-    triple_green:  { id: 'triple_green',  name: 'トリプルミドリ',     short: '緑3',      tag: '自動防御/攻撃×3',    role: 'offense',  autoTrail: true,  visibleTrail: true  },
-    red_shell:     { id: 'red_shell',     name: 'アカこうら',         short: '赤',       tag: '自動防御・追尾攻撃',  role: 'offense',  autoTrail: true,  visibleTrail: true  },
-    triple_red:    { id: 'triple_red',    name: 'トリプルアカ',       short: '赤3',      tag: '自動防御・強追尾×3', role: 'offense',  autoTrail: true,  visibleTrail: true  },
-    spiny_shell:   { id: 'spiny_shell',   name: 'トゲゾーこうら',     short: 'トゲ',     tag: '1位爆破・巻き込み',   role: 'disrupt',  autoTrail: false, visibleTrail: false },
-    bob_omb:       { id: 'bob_omb',       name: 'ボムへい',           short: 'ボム',     tag: '範囲爆破・自動装備',  role: 'offense',  autoTrail: true,  visibleTrail: true  },
-    mushroom:      { id: 'mushroom',      name: 'ダッシュキノコ',     short: 'キノ',     tag: 'SC・トゲ回避',        role: 'speed',    autoTrail: false, visibleTrail: false },
-    triple_shroom: { id: 'triple_shroom', name: 'トリプルキノコ',     short: 'キノ3',    tag: 'SC×3・追い上げ',     role: 'speed',    autoTrail: false, visibleTrail: false },
-    golden_shroom: { id: 'golden_shroom', name: 'パワフルキノコ',     short: '金キノ',   tag: '連続SC・打開',        role: 'speed',    autoTrail: false, visibleTrail: false },
-    mega_shroom:   { id: 'mega_shroom',   name: 'きょだいキノコ',     short: '巨大',     tag: '巨大化無敵・踏み潰し', role: 'comeback', autoTrail: false, visibleTrail: false },
-    bullet_bill:   { id: 'bullet_bill',   name: 'キラー',             short: 'キラー',   tag: '無敵打開・回避',      role: 'comeback', autoTrail: false, visibleTrail: false },
-    star:          { id: 'star',          name: 'スーパースター',     short: 'スター',   tag: '無敵・サンダー回避',  role: 'comeback', autoTrail: false, visibleTrail: false },
-    fire_flower:   { id: 'fire_flower',   name: 'ファイアフラワー',   short: 'FB',       tag: '中位制圧・連射',      role: 'offense',  autoTrail: false, visibleTrail: false },
-    ice_flower:    { id: 'ice_flower',    name: 'アイスフラワー',     short: 'アイス',   tag: '凍結スピン・連射',    role: 'offense',  autoTrail: false, visibleTrail: false },
-    boomerang:     { id: 'boomerang',     name: 'ブーメランフラワー', short: 'ブメ',     tag: '貫通×3・混戦最強格', role: 'offense',  autoTrail: false, visibleTrail: false },
-    hammer:        { id: 'hammer',        name: 'ハンマー',           short: 'ハンマー', tag: '前後5連投擲',         role: 'offense',  autoTrail: false, visibleTrail: false },
-    feather:       { id: 'feather',       name: 'ハネ',               short: 'ハネ',     tag: 'ジャンプ回避・SC',    role: 'defense',  autoTrail: false, visibleTrail: false },
-    kamek:         { id: 'kamek',         name: 'カメック',           short: 'カメック', tag: '前方一斉変身妨害',    role: 'disrupt',  autoTrail: false, visibleTrail: false },
-    blooper:       { id: 'blooper',       name: 'ゲッソー',           short: 'ゲッソー', tag: '視界妨害',            role: 'disrupt',  autoTrail: false, visibleTrail: false },
-    super_horn:    { id: 'super_horn',    name: 'スーパークラクション', short: 'クラ',   tag: 'トゲ破壊・全方位',    role: 'defense',  autoTrail: false, visibleTrail: false },
-    lightning:     { id: 'lightning',     name: 'サンダー',           short: 'サンダー', tag: '上位縮小・連携必須',  role: 'comeback', autoTrail: false, visibleTrail: false },
-    boo:           { id: 'boo',           name: 'テレサ',             short: 'テレサ',   tag: '無敵回避・強奪',      role: 'comeback', autoTrail: false, visibleTrail: false }
+    coin:          { id: 'coin',          name: 'コイン',             short: 'コイン',   tag: '表保持で防御確定',     role: 'economy',  autoTrail: false, visibleTrail: false },
+    coin_shell:    { id: 'coin_shell',    name: 'ゴールデンこうら',   short: '金甲羅',   tag: '中央走行・防御貫通',   role: 'economy',  autoTrail: false, visibleTrail: false },
+    question_blk:  { id: 'question_blk',  name: 'ハテナブロック',     short: 'ハテナ',   tag: '防御不可・コイン最大+8', role: 'economy', autoTrail: false, visibleTrail: false },
+    banana:        { id: 'banana',        name: 'バナナ',             short: 'バナナ',   tag: '自動後ろ防御・罠',     role: 'defense',  autoTrail: true,  visibleTrail: true  },
+    triple_banana: { id: 'triple_banana', name: 'トリプルバナナ',     short: 'バナ3',    tag: '自動防御×3・展開注意', role: 'defense',  autoTrail: true,  visibleTrail: true  },
+    green_shell:   { id: 'green_shell',   name: 'ミドリこうら',       short: '緑',       tag: '自動後ろ防御・狙撃',   role: 'defense',  autoTrail: true,  visibleTrail: true  },
+    triple_green:  { id: 'triple_green',  name: 'トリプルミドリ',     short: '緑3',      tag: '自動防御/前投げ×3',   role: 'offense',  autoTrail: true,  visibleTrail: true  },
+    red_shell:     { id: 'red_shell',     name: 'アカこうら',         short: '赤',       tag: '自動防御・追尾攻撃',   role: 'offense',  autoTrail: true,  visibleTrail: true  },
+    triple_red:    { id: 'triple_red',    name: 'トリプルアカ',       short: '赤3',      tag: '自動防御・強追尾×3',  role: 'offense',  autoTrail: true,  visibleTrail: true  },
+    spiny_shell:   { id: 'spiny_shell',   name: 'トゲゾーこうら',     short: 'トゲ',     tag: '1位爆破・味方1位保持', role: 'disrupt',  autoTrail: false, visibleTrail: false },
+    bob_omb:       { id: 'bob_omb',       name: 'ボムへい',           short: 'ボム',     tag: '自動装備・自爆なし',   role: 'offense',  autoTrail: true,  visibleTrail: true  },
+    mushroom:      { id: 'mushroom',      name: 'ダッシュキノコ',     short: 'キノ',     tag: 'SC・トゲ回避可',       role: 'speed',    autoTrail: false, visibleTrail: false },
+    triple_shroom: { id: 'triple_shroom', name: 'トリプルキノコ',     short: 'キノ3',    tag: 'SC×3・前戻り/完成',   role: 'speed',    autoTrail: false, visibleTrail: false },
+    golden_shroom: { id: 'golden_shroom', name: 'パワフルキノコ',     short: '金キノ',   tag: '連続SC・ぱなし可',     role: 'speed',    autoTrail: false, visibleTrail: false },
+    mega_shroom:   { id: 'mega_shroom',   name: 'きょだいキノコ',     short: 'デカ',     tag: '無敵・使用中スロット占有', role: 'comeback', autoTrail: false, visibleTrail: false },
+    bullet_bill:   { id: 'bullet_bill',   name: 'キラー',             short: 'キラー',   tag: '無敵・使用中スロット占有', role: 'comeback', autoTrail: false, visibleTrail: false },
+    star:          { id: 'star',          name: 'スーパースター',     short: 'スター',   tag: '無敵・発動時スロット空', role: 'comeback', autoTrail: false, visibleTrail: false },
+    fire_flower:   { id: 'fire_flower',   name: 'ファイアフラワー',   short: 'FB',       tag: '貫通連射・消費に時間', role: 'offense',  autoTrail: false, visibleTrail: false },
+    ice_flower:    { id: 'ice_flower',    name: 'アイスフラワー',     short: 'アイス',   tag: '凍結貫通・消費に時間', role: 'offense',  autoTrail: false, visibleTrail: false },
+    boomerang:     { id: 'boomerang',     name: 'ブーメランフラワー', short: 'ブメ',     tag: '貫通×3・味方誤爆注意', role: 'offense',  autoTrail: false, visibleTrail: false },
+    hammer:        { id: 'hammer',        name: 'ハンマー',           short: 'ハンマー', tag: '5個×4投・防御/交換不可', role: 'offense', autoTrail: false, visibleTrail: false },
+    feather:       { id: 'feather',       name: 'ハネ',               short: 'ハネ',     tag: '甲羅回避・壁越えSC',   role: 'defense',  autoTrail: false, visibleTrail: false },
+    kamek:         { id: 'kamek',         name: 'カメック',           short: 'カメック', tag: '変身＋JA/ドリ強制解除', role: 'disrupt', autoTrail: false, visibleTrail: false },
+    blooper:       { id: 'blooper',       name: 'ゲッソー',           short: 'ゲッソー', tag: '視界妨害',             role: 'disrupt',  autoTrail: false, visibleTrail: false },
+    super_horn:    { id: 'super_horn',    name: 'スーパークラクション', short: 'クラ',   tag: 'トゲ破壊・テレサ無効', role: 'defense',  autoTrail: false, visibleTrail: false },
+    lightning:     { id: 'lightning',     name: 'サンダー',           short: 'サンダー', tag: '順位制・縮小極短',     role: 'comeback', autoTrail: false, visibleTrail: false },
+    boo:           { id: 'boo',           name: 'テレサ',             short: 'テレサ',   tag: '一桁出現・無敵強奪',   role: 'comeback', autoTrail: false, visibleTrail: false }
   },
 
   getItemPool(rank, totalPlayers, distanceTier) {
@@ -116,7 +116,8 @@ window.MKData.mkworld = {
       return [['red_shell', 22], ['green_shell', 16], ['banana', 14], ['mushroom', 12], ['coin', 10], ['coin_shell', 8], ['feather', 6], ['super_horn', 5], ['triple_banana', 4], ['ice_flower', 3]];
     }
     if (ratio <= 0.36) {
-      return [['red_shell', 18], ['mushroom', 16], ['triple_green', 10], ['boomerang', 10], ['fire_flower', 8], ['ice_flower', 8], ['hammer', 8], ['triple_banana', 6], ['coin_shell', 6], ['triple_shroom', 6], ['bob_omb', 5], ['feather', 4], ['triple_red', 4], ['question_blk', 3]];
+      // MKWは一桁順位でもテレサ出現あり
+      return [['red_shell', 17], ['mushroom', 15], ['triple_green', 10], ['boomerang', 10], ['fire_flower', 7], ['ice_flower', 7], ['hammer', 7], ['triple_banana', 6], ['coin_shell', 6], ['triple_shroom', 6], ['bob_omb', 5], ['feather', 4], ['triple_red', 4], ['question_blk', 3], ['boo', 5]];
     }
     if (ratio <= 0.62) {
       if (distanceTier === 'far') {

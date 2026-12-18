@@ -92,6 +92,7 @@
     decisionPanel: $('decisionPanel'),
     decisionRoleBand: $('decisionRoleBand'),
     decisionTheme: $('decisionTheme'),
+    decisionQuestion: $('decisionQuestion'),
     btnRevealAnswer: $('btnRevealAnswer'),
     decisionChoices: $('decisionChoices'),
     decisionResult: $('decisionResult'),
@@ -458,6 +459,8 @@
       scenario.decision = dec;
       el.decisionRoleBand.textContent = dec.roleBand.label;
       el.decisionTheme.textContent = dec.themeTitle;
+      el.decisionQuestion.textContent = dec.question || '';
+      el.decisionQuestion.classList.toggle('hidden', !dec.question);
       const letters = ['A', 'B', 'C', 'D'];
       el.decisionChoices.innerHTML = dec.choices.map((ch, idx) => `
         <button type="button" class="decision-choice-btn" data-choice-idx="${idx}">
